@@ -19,8 +19,6 @@ android {
         res.srcDirs = ['res']
         java.srcDirs = []
         jniLibs.srcDirs = ['jniLibs']
-        // the app's files, read as assets/... (DrawnUI's Android host)
-        assets.srcDirs = ['assets']
     }
     buildTypes {
         // Not debuggable, signed with the debug key: what runs on the phone for numbers.

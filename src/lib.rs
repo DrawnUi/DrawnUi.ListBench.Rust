@@ -473,7 +473,7 @@ fn menu_card(title: &str, subtitle: &str, icon: &'static str, mode: Mode, uneven
                 .vertical_options(LayoutOptions::Center)
                 .children(SkiaSvg::from_string(icon).tint_color(PRIMARY).width_request(24).height_request(24).center()),
             SkiaStack::new().spacing(0).margin((56, 0, 40, 0)).fill_x().vertical_options(LayoutOptions::Center).children((
-                SkiaLabel::new(title).font_size(16).font_weight(600).text_color(ON_SURFACE).line_height(BODY_LARGE_LINE).character_spacing(BODY_LARGE_SPACING).max_lines(1),
+                SkiaLabel::new(title).font_size(16).font_family("RobotoMedium").font_weight(600).text_color(ON_SURFACE).line_height(BODY_LARGE_LINE).character_spacing(BODY_LARGE_SPACING).max_lines(1),
                 SkiaLabel::new(subtitle).font_size(14).text_color(ON_SURFACE_VARIANT).line_height(BODY_MEDIUM_LINE).character_spacing(BODY_MEDIUM_SPACING).max_lines(1),
             )),
             SkiaSvg::from_string(ICON_CHEVRON_RIGHT)
@@ -534,7 +534,7 @@ fn stats_header() -> Build<SkiaLayout> {
                 SkiaRow::new().spacing(8).children((
                     SkiaLabel::new("")
                         .font_size(28)
-                        .font_attributes(FontAttributes::Bold)
+                        .font_family("RobotoBold")
                         .text_color(TEXT)
                         .line_height(BODY_MEDIUM_LINE)
                         .character_spacing(BODY_MEDIUM_SPACING)
@@ -564,7 +564,7 @@ fn stats_header() -> Build<SkiaLayout> {
                     .children(
                         SkiaLabel::new("Run benchmark")
                             .font_size(14)
-                            .font_weight(500)
+                            .font_family("RobotoMedium")
                             .character_spacing(LABEL_LARGE_SPACING)
                             .text_color(ON_PRIMARY)
                             .center()
@@ -629,13 +629,13 @@ fn row_cell() -> (Build<SkiaLayout>, RowHandles) {
                     .children(
                         SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING)
                             .font_size(15)
-                            .font_attributes(FontAttributes::Bold)
+                            .font_family("RobotoBold")
                             .text_color(Color::WHITE)
                             .center()
                             .assign(&mut h.initials),
                     ),
                 SkiaStack::new().spacing(3).vertical_options(LayoutOptions::Center).column(1).children((
-                    SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING).font_size(15).font_attributes(FontAttributes::Bold).text_color(TEXT).max_lines(1).assign(&mut h.title),
+                    SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING).font_size(15).font_family("RobotoBold").text_color(TEXT).max_lines(1).assign(&mut h.title),
                     SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING).font_size(11).text_color(TEXT).opacity(0.7).max_lines(1).assign(&mut h.email),
                     SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING).font_size(12).text_color(TEXT).opacity(0.85).fill_x().is_visible(false).assign(&mut h.bio),
                     tags,
@@ -654,7 +654,7 @@ fn row_cell() -> (Build<SkiaLayout>, RowHandles) {
                             .children(
                                 SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING)
                                     .font_size(12)
-                                    .font_attributes(FontAttributes::Bold)
+                                    .font_family("RobotoBold")
                                     .text_color(Color::WHITE)
                                     .assign(&mut h.score),
                             ),
@@ -752,11 +752,8 @@ pub fn run() {
             app.screen = Screen::Bench;
         }
         let mut started = false;
-        Box::new(Ui::new(app, build)
-        // Roboto as Flutter draws it: regular (the default font), medium (Material's labels) and bold faces
-        .font_weight("Roboto", "assets/roboto-regular.ttf", 400)
-        .font_weight("Roboto", "assets/roboto-medium.ttf", 500)
-        .font_weight("Roboto", "assets/roboto-bold.ttf", 700)
+        Box::new(system_roboto(Ui::new(app, build))
+
         .on_canvas_resized(move |app: &mut App, _size, cx| {
             if !std::mem::replace(&mut started, true) {
                 // a check opened at launch arrives with data: its first (cold) run starts with the page
@@ -775,6 +772,19 @@ pub fn run() {
             false
         }))
     });
+}
+
+/// Roboto from the phone (/system/fonts: the faces Flutter draws with), nothing shipped in the app. DrawnUI registers
+/// bytes at the regular weight, so each face has its own name: the regular one is the default font, labels name
+/// "RobotoMedium" or "RobotoBold". Elsewhere (desktop) the system default font stays.
+fn system_roboto(ui: Ui<App>) -> Ui<App> {
+    let face = |name: &str| std::fs::read(format!("/system/fonts/Roboto-{name}.ttf")).ok();
+    match (face("Regular"), face("Medium"), face("Bold")) {
+        (Some(regular), Some(medium), Some(bold)) => {
+            ui.font_bytes("Roboto", &regular).font_bytes("RobotoMedium", &medium).font_bytes("RobotoBold", &bold)
+        }
+        _ => ui,
+    }
 }
 
 // run_sized takes a plain fn, so the launch setting reaches it through a static.
