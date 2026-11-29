@@ -118,3 +118,33 @@ pub fn setting() -> Option<String> {
     #[cfg(not(target_os = "android"))]
     std::env::var("LISTBENCH").ok()
 }
+
+/// Milliseconds since this process started: /proc/self/stat start time (clock ticks since boot, 10 ms steps) against
+/// the boot clock (CLOCK_BOOTTIME), the same way the Flutter twin reads it. `None` where there is no /proc.
+pub fn since_start_ms() -> Option<f64> {
+    let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
+    let fields: Vec<&str> = stat[stat.rfind(')')? + 1..].split_whitespace().collect();
+    let start_ticks: f64 = fields.get(19)?.parse().ok()?; // field 22 of the line, counted after the command name
+    #[cfg(target_os = "android")]
+    {
+        #[repr(C)]
+        struct Timespec {
+            sec: i64,
+            nsec: i64,
+        }
+        unsafe extern "C" {
+            fn clock_gettime(clock: i32, ts: *mut Timespec) -> i32;
+        }
+        let mut ts = Timespec { sec: 0, nsec: 0 };
+        // SAFETY: a valid timespec; 7 = CLOCK_BOOTTIME.
+        if unsafe { clock_gettime(7, &mut ts) } != 0 {
+            return None;
+        }
+        Some(ts.sec as f64 * 1000.0 + ts.nsec as f64 / 1e6 - start_ticks * 10.0)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = start_ticks;
+        None
+    }
+}

@@ -81,6 +81,8 @@ pub struct App {
     step: Step,
     step_at: f64,
     ready_logged: bool,
+    first_frame_at: Option<f64>,
+    startup_logged: bool,
     clock: probe::Clock,
     pages: u32,
     page_busy: bool,
@@ -112,6 +114,8 @@ impl App {
             step: Step::Runs,
             step_at: 0.0,
             ready_logged: false,
+            first_frame_at: None,
+            startup_logged: false,
             clock: probe::Clock::default(),
             pages: 0,
             page_busy: false,
@@ -176,6 +180,16 @@ impl App {
     /// Everything the page does per frame: results arriving, the reveal, the hands-free protocol, the clocks.
     fn tick(&mut self, now_ms: f64, cx: &mut Cx) -> bool {
         let mut touched = false;
+        // startup: process start to the end of the first frame (its start plus the CPU time it took, read on the next one)
+        if !self.startup_logged {
+            match self.first_frame_at {
+                None => self.first_frame_at = probe::since_start_ms(),
+                Some(at) => {
+                    self.startup_logged = true;
+                    probe::log(&format!("startup kind=rust firstFrameMs={:.0}", at + cx.frame_stats().frame_time_ms as f64));
+                }
+            }
+        }
         if let Some((json, r)) = self.rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.rx = None;
             self.arrived(json, r, now_ms, cx);
@@ -338,35 +352,47 @@ fn build(app: &mut App) -> Build<SkiaLayout> {
         ))
 }
 
-/// Result of the last run and the run button, as the bench's StatsHeader; the feed shows its status line there.
-fn stats_header(list_mode: bool) -> Build<SkiaShape> {
-    SkiaShape::new()
-        .corner_radius(16)
-        .background_color(HEADER)
-        .margin((16, 8))
-        .padding((16, 12))
-        .fill_x()
-        .children(SkiaStack::new().spacing(4).fill_x().children((
-            SkiaRow::new().spacing(8).children((
-                SkiaLabel::new("")
-                    .font_size(if list_mode { 28 } else { 13 })
-                    .font_attributes(if list_mode { FontAttributes::Bold } else { FontAttributes::None })
-                    .text_color(TEXT)
-                    .observe(|me, app: &App| me.set_text(app.total_text.as_str())),
-                SkiaLabel::new("")
-                    .font_size(12)
-                    .text_color(TEXT)
-                    .vertical_options(LayoutOptions::End)
-                    .observe(|me, app: &App| me.set_text(app.run_label.as_str())),
-            )),
-            SkiaLabel::new("").font_size(12).text_color(TEXT).is_visible(list_mode).observe(|me, app: &App| me.set_text(app.throughput.as_str())),
-            SkiaLabel::new("").font_size(12).text_color(TEXT).opacity(0.8).is_visible(list_mode).observe(|me, app: &App| me.set_text(app.phases.as_str())),
-            SkiaButton::new("Run benchmark")
-                .fill_x()
-                .margin((0, 8, 0, 0))
-                .is_visible(list_mode)
-                .on_tapped(|_me, app: &mut App, cx| app.load_items(cx)),
-        )))
+/// Result of the last run and the run button, as the bench's StatsHeader (one fixed height in every run and in the
+/// other apps: the list gets the same room whatever the numbers say); the feed has a one-line status there instead.
+fn stats_header(list_mode: bool) -> Build<SkiaLayout> {
+    SkiaLayout::new().fill_x().children((
+        SkiaShape::new()
+            .corner_radius(16)
+            .background_color(HEADER)
+            .margin((16, 8))
+            .padding((16, 12))
+            .height_request(166)
+            .fill_x()
+            .is_visible(list_mode)
+            .children(SkiaStack::new().spacing(4).fill_x().children((
+                SkiaRow::new().spacing(8).children((
+                    SkiaLabel::new("")
+                        .font_size(28)
+                        .font_attributes(FontAttributes::Bold)
+                        .text_color(TEXT)
+                        .max_lines(1)
+                        .observe(|me, app: &App| me.set_text(app.total_text.as_str())),
+                    SkiaLabel::new("")
+                        .font_size(12)
+                        .text_color(TEXT)
+                        .vertical_options(LayoutOptions::End)
+                        .observe(|me, app: &App| me.set_text(app.run_label.as_str())),
+                )),
+                SkiaLabel::new("").font_size(12).text_color(TEXT).max_lines(1).observe(|me, app: &App| me.set_text(app.throughput.as_str())),
+                SkiaLabel::new("").font_size(12).text_color(TEXT).opacity(0.8).max_lines(1).observe(|me, app: &App| me.set_text(app.phases.as_str())),
+                SkiaButton::new("Run benchmark").fill_x().margin((0, 8, 0, 0)).on_tapped(|_me, app: &mut App, cx| app.load_items(cx)),
+            ))),
+        // the feed's status line, as LoadMorePage.cs: 13 points, one line, 20 points tall
+        SkiaLabel::new("")
+            .font_size(13)
+            .text_color(TEXT)
+            .margin((16, 8))
+            .height_request(20)
+            .max_lines(1)
+            .vertical_text_alignment(TextAlignment::Center)
+            .is_visible(!list_mode)
+            .observe(|me, app: &App| me.set_text(app.total_text.as_str())),
+    ))
 }
 
 /// The controls of one row that a bind writes.
