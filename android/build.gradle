@@ -1,0 +1,38 @@
+// The APK: libListBenchRust's cdylib (cargo-ndk, dev\android.ps1) under GameActivity, as HelloRust's
+// (DrawnUi.Rust examples\hellorust\android). GameActivity is an AppCompatActivity: AppCompat and core are its dependencies.
+plugins {
+    id 'com.android.application' version '8.5.2'
+}
+
+android {
+    namespace 'com.drawnui.listbench_rust'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.drawnui.listbench_rust'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1'
+    }
+    sourceSets.main {
+        manifest.srcFile 'AndroidManifest.xml'
+        res.srcDirs = ['res']
+        java.srcDirs = []
+        jniLibs.srcDirs = ['jniLibs']
+    }
+    buildTypes {
+        // Not debuggable, signed with the debug key: what runs on the phone for numbers.
+        release {
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.games:games-activity:4.4.0'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.core:core:1.13.0'
+    // AppCompat pulls kotlin-stdlib 1.8 and the old jdk7 / jdk8 parts, which duplicate its classes.
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+}

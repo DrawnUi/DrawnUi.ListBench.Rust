@@ -1,0 +1,120 @@
+//! What DrawnUi.ListBench measures (ListProbe.cs), measured in DrawnUI for Rust: frame gaps while the list scrolls
+//! (wall clock at the start of every drawn frame, as the bench reads the platform frame callback), the CPU time of
+//! each frame (`Cx::frame_stats`), long frames (over 1.5x the median), memory.
+
+use std::time::Instant;
+
+use drawnui::prelude::Cx;
+
+/// Frame gaps and per-frame CPU time from `start` on.
+#[derive(Default)]
+pub struct Clock {
+    started_at: Option<Instant>,
+    last: Option<Instant>,
+    gaps: Vec<f64>,
+    busy: Vec<f32>,
+    binds0: usize,
+    at_end_ms: f64,
+}
+
+impl Clock {
+    pub fn start(&mut self, binds: usize) {
+        let now = Instant::now();
+        *self = Clock { started_at: Some(now), last: Some(now), binds0: binds, ..Clock::default() };
+        self.gaps.reserve(2048);
+        self.busy.reserve(2048);
+    }
+
+    /// One drawn frame: its gap to the previous one and the CPU time of the previous frame. Returns ms since start.
+    pub fn sample(&mut self, cx: &Cx) -> f64 {
+        self.sample_at_end(cx, false)
+    }
+
+    /// `sample`, adding the gap to the time spent at the list's end when `at_end`.
+    pub fn sample_at_end(&mut self, cx: &Cx, at_end: bool) -> f64 {
+        let now = Instant::now();
+        let gap = self.last.map_or(0.0, |last| (now - last).as_secs_f64() * 1000.0);
+        self.last = Some(now);
+        self.gaps.push(gap);
+        self.busy.push(cx.frame_stats().frame_time_ms);
+        if at_end {
+            self.at_end_ms += gap;
+        }
+        self.started_at.map_or(0.0, |s| (now - s).as_secs_f64() * 1000.0)
+    }
+
+    pub fn summary(&self, binds: usize, feed: Option<()>) -> String {
+        let mut gaps = self.gaps.clone();
+        gaps.sort_by(f64::total_cmp);
+        let mut busy = self.busy.clone();
+        busy.sort_by(f32::total_cmp);
+        let median = at(&gaps, 0.5);
+        let long = gaps.iter().filter(|&&g| g > median * 1.5).count();
+        let end = if feed.is_some() { format!(" atEndMs={:.0}", self.at_end_ms) } else { String::new() };
+        format!(
+            "frames={} median={median:.1} p95={:.1} p99={:.1} max={:.1} long={long}{end} cpuP50={:.1} cpuP99={:.1} {} rowBinds={}",
+            gaps.len(),
+            at(&gaps, 0.95),
+            at(&gaps, 0.99),
+            gaps.last().copied().unwrap_or(0.0),
+            at(&busy, 0.5),
+            at(&busy, 0.99),
+            memory(),
+            binds - self.binds0
+        )
+    }
+}
+
+fn at<T: Copy + Default>(sorted: &[T], q: f64) -> T {
+    if sorted.is_empty() {
+        return T::default();
+    }
+    sorted[((q * sorted.len() as f64) as usize).min(sorted.len() - 1)]
+}
+
+/// Resident memory of the process (the working set the bench reports).
+pub fn memory() -> String {
+    // ponytail: statm counts pages; 4 KB pages assumed (the BV8800), read the page size if a 16 KB device is measured
+    let resident = std::fs::read_to_string("/proc/self/statm")
+        .ok()
+        .and_then(|s| s.split_whitespace().nth(1)?.parse::<u64>().ok());
+    match resident {
+        Some(pages) => format!("ws={:.1}MB", pages as f64 * 4096.0 / 1_048_576.0),
+        None => "ws=?".into(),
+    }
+}
+
+pub fn log(line: &str) {
+    let line = format!("LISTBENCH {line}");
+    #[cfg(target_os = "android")]
+    {
+        use std::ffi::{CString, c_char, c_int};
+        #[link(name = "log")]
+        unsafe extern "C" {
+            fn __android_log_write(prio: c_int, tag: *const c_char, text: *const c_char) -> c_int;
+        }
+        if let Ok(text) = CString::new(line) {
+            // SAFETY: NUL-terminated tag and text; 4 = ANDROID_LOG_INFO.
+            unsafe { __android_log_write(4, c"listbench".as_ptr(), text.as_ptr()) };
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    println!("{line}");
+}
+
+/// The hands-free run: Android property `debug.listbench`, elsewhere the `LISTBENCH` environment variable.
+pub fn setting() -> Option<String> {
+    #[cfg(target_os = "android")]
+    {
+        use std::ffi::{CStr, c_char, c_int};
+        unsafe extern "C" {
+            fn __system_property_get(name: *const c_char, value: *mut c_char) -> c_int;
+        }
+        let mut value = [0 as c_char; 92]; // PROP_VALUE_MAX
+        // SAFETY: a NUL-terminated name and a buffer of PROP_VALUE_MAX bytes.
+        let len = unsafe { __system_property_get(c"debug.listbench".as_ptr(), value.as_mut_ptr()) };
+        (len > 0).then(|| unsafe { CStr::from_ptr(value.as_ptr()) }.to_string_lossy().into_owned())
+    }
+    #[cfg(not(target_os = "android"))]
+    std::env::var("LISTBENCH").ok()
+}
