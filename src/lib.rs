@@ -28,6 +28,12 @@ const SURFACE: Color = hex(0x36343B);
 const PILL: Color = hex(0x4A4458);
 const ON_PILL: Color = hex(0xE8DEF8);
 const TEXT: Color = Color::WHITE;
+// BenchFlutter's Material 3 dark colors (seed #6750A4): the app bar title, the filled button and its disabled look
+const ON_SURFACE: Color = hex(0xE6E0E9);
+const PRIMARY: Color = hex(0xD0BCFF);
+const ON_PRIMARY: Color = hex(0x381E72);
+const DISABLED_FILL: Color = Color::new(0x1FE6E0E9); // on-surface at 12 %
+const DISABLED_TEXT: Color = Color::new(0x61E6E0E9); // on-surface at 38 %
 
 const SCROLL_DISTANCE: f64 = 20_000.0; // points, about 250 rich rows
 const SCROLL_MS: f64 = 5_000.0;
@@ -49,6 +55,12 @@ enum Mode {
 }
 
 #[derive(Clone, Copy, PartialEq)]
+enum Screen {
+    Menu,
+    Bench,
+}
+
+#[derive(Clone, Copy, PartialEq)]
 enum Step {
     Runs,
     Ready,
@@ -58,6 +70,9 @@ enum Step {
 }
 
 pub struct App {
+    screen: Screen,
+    /// The bench was opened from the menu: its app bar has a back arrow, Back returns to the menu.
+    from_menu: bool,
     mode: Mode,
     uneven: bool,
     autorun: bool,
@@ -91,6 +106,8 @@ pub struct App {
 impl App {
     fn new(mode: Mode, uneven: bool, autorun: bool) -> Self {
         Self {
+            screen: if autorun { Screen::Bench } else { Screen::Menu },
+            from_menu: false,
             mode,
             uneven,
             autorun,
@@ -120,6 +137,43 @@ impl App {
             pages: 0,
             page_busy: false,
         }
+    }
+
+    /// Opens a check from the menu, as a fresh page (BenchFlutter pushes a new page): one cold-style run, no protocol.
+    fn open(&mut self, mode: Mode, uneven: bool, cx: &mut Cx) {
+        self.screen = Screen::Bench;
+        self.from_menu = true;
+        self.mode = mode;
+        self.uneven = uneven;
+        self.reset(cx);
+        if let Some(mut list) = cx.get_mut(self.list) {
+            list.set_measure_items_strategy(if uneven { MeasuringStrategy::MeasureVisible } else { MeasuringStrategy::MeasureFirst });
+        }
+        cx.set_viewport_offset_y(self.scroll, 0.0);
+        self.load_items(cx);
+    }
+
+    /// Back to the menu; a run still on its way is dropped.
+    fn back(&mut self, cx: &mut Cx) {
+        self.screen = Screen::Menu;
+        self.reset(cx);
+    }
+
+    fn reset(&mut self, cx: &mut Cx) {
+        self.rx = None;
+        self.loading = false;
+        self.reveal = None;
+        self.bind_at = None;
+        self.runs = 0;
+        self.pages = 0;
+        self.page_busy = false;
+        self.items.clear();
+        self.all.clear();
+        self.total_text = "—".into();
+        self.run_label.clear();
+        self.throughput = "tap Run benchmark".into();
+        self.phases = "JSON — · LINQ — · Dates — · Bind —".into();
+        cx.items_reset(self.list);
     }
 
     /// One run of the benchmark: empty the list (it blinks, as in the bench), phases 1-3 on a thread.
@@ -164,7 +218,7 @@ impl App {
         self.run_label = if self.runs == 1 { "cold".into() } else { format!("warm #{}", self.runs) };
         self.phases = format!("JSON {} ms · LINQ {} ms · Dates {} ms · Bind {bind} ms", r.json, r.linq, r.dates);
         let per_second = if total > 0 { data::ITEM_COUNT as u128 * 1000 / total } else { 0 };
-        self.throughput = format!("10,000 items · {per_second} items/s");
+        self.throughput = format!("10,000 items · {} items/s", thousands(per_second));
         probe::log(&format!(
             "result run={} label={} total={total} json={} linq={} dates={} bind={bind}",
             self.runs,
@@ -321,40 +375,146 @@ fn tick(_control: ControlId, time_ms: f64, state: &mut dyn Any, cx: &mut Cx) -> 
     FrameTick { keep: true, state_touched: touched }
 }
 
+// Material icons as BenchFlutter draws them (glyphs of Flutter's MaterialIcons-Regular font, 512 units).
+const ICON_VIEW_AGENDA_OUTLINED: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M405 277H107C83 277 64 297 64 320V405C64 429 83 448 107 448H405C429 448 448 429 448 405V320C448 297 429 277 405 277ZM405 405H107V320H405V405ZM405 64H107C83 64 64 83 64 107V192C64 215 83 235 107 235H405C429 235 448 215 448 192V107C448 83 429 64 405 64ZM405 192H107V107H405V192Z"/></svg>"#;
+const ICON_NOTES: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M64 384H320V341H64V384ZM64 128V171H448V128H64ZM64 277H448V235H64V277Z"/></svg>"#;
+const ICON_DYNAMIC_FEED_OUTLINED: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M171 171H128V320C128 343 147 363 171 363H363V320H171V171ZM427 64H256C233 64 213 83 213 107V235C213 258 233 277 256 277H427C450 277 469 258 469 235V107C469 83 450 64 427 64ZM427 235H256V149H427V235ZM85 256H43V405C43 429 62 448 85 448H277V405H85V256ZM171 171H128V320C128 343 147 363 171 363H363V320H171V171ZM427 64H256C233 64 213 83 213 107V235C213 258 233 277 256 277H427C450 277 469 258 469 235V107C469 83 450 64 427 64ZM427 235H256V149H427V235ZM85 256H43V405C43 429 62 448 85 448H277V405H85V256Z"/></svg>"#;
+const ICON_PLAYLIST_ADD: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M299 213H64V256H299V213ZM299 128H64V171H299V128ZM384 299V213H341V299H256V341H341V427H384V341H469V299H384ZM64 341H213V299H64V341Z"/></svg>"#;
+const ICON_CHEVRON_RIGHT: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M213 128 183 158 281 256 183 354 213 384 341 256 213 128Z"/></svg>"#;
+const ICON_ARROW_BACK: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M427 235H167L286 115L256 85L85 256L256 427L286 397L167 277H427V235Z"/></svg>"#;
+
+const ON_SURFACE_VARIANT: Color = hex(0xCAC4D0);
+const PRIMARY_CONTAINER: Color = hex(0x4D3D75); // as BenchFlutter's CircleAvatar draws on the BV8800
+/// Material 3 text lines (bodyMedium 1.43, bodyLarge 1.5 x the font size) against a label's own 1.172 x.
+const BODY_MEDIUM_LINE: f32 = 1.43 / 1.172;
+const BODY_LARGE_LINE: f32 = 1.5 / 1.172;
+// Material 3 letter spacing in points (bodyMedium 0.25, bodyLarge 0.5, labelLarge 0.1): character_spacing 1 + it.
+const BODY_MEDIUM_SPACING: f32 = 1.25;
+const BODY_LARGE_SPACING: f32 = 1.5;
+const LABEL_LARGE_SPACING: f32 = 1.1;
+
 fn build(app: &mut App) -> Build<SkiaLayout> {
-    let uneven = app.uneven;
-    let title = match (app.mode, uneven) {
-        (Mode::List, false) => "DrawnUI Rust, even rows",
-        (Mode::List, true) => "DrawnUI Rust, uneven rows",
-        (Mode::LoadMore, false) => "DrawnUI Rust, load more",
-        (Mode::LoadMore, true) => "DrawnUI Rust, load more, uneven",
-    };
-    let list_mode = app.mode == Mode::List;
+    SkiaLayer::new().fill().background_color(PAGE).assign(&mut app.root).children((menu(), bench(app)))
+}
+
+/// The app bar of BenchFlutter: 56 points, the title at 16 points, or at 72 after a back arrow.
+fn app_bar(title: impl Fn(&App) -> String + 'static, back: bool) -> Build<SkiaLayout> {
+    SkiaLayout::new().fill_x().height_request(56).children((
+        SkiaSvg::from_string(ICON_ARROW_BACK)
+            .tint_color(ON_SURFACE)
+            .width_request(24)
+            .height_request(24)
+            .margin((16, 0, 0, 0))
+            .vertical_options(LayoutOptions::Center)
+            .is_visible(false)
+            .observe(move |me, app: &App| me.set_is_visible(back && app.from_menu))
+            .on_tapped(|_me, app: &mut App, cx| app.back(cx)),
+        SkiaLabel::new("")
+            .font_size(22)
+            .text_color(ON_SURFACE)
+            .fill()
+            .padding((16, 0))
+            .vertical_text_alignment(TextAlignment::Center)
+            .input_transparent(true)
+            .observe(move |me, app: &App| {
+                me.set_text(title(app));
+                me.set_translation_x(if back && app.from_menu { 56.0 } else { 0.0 });
+            }),
+    ))
+}
+
+/// BenchFlutter's menu: intro line, then one filled card per check (avatar with icon, title, subtitle, chevron).
+fn menu() -> Build<SkiaLayout> {
+    SkiaStack::new()
+        .fill()
+        .spacing(0)
+        .observe(|me, app: &App| me.set_is_visible(app.screen == Screen::Menu))
+        .children((
+            app_bar(|_| "Benchmarks DrawnUI".to_owned(), false),
+            SkiaStack::new().spacing(0).padding(16).fill_x().children((
+                SkiaLabel::new("10,000 rows, same data and look in DrawnUI and Flutter.")
+                    .font_size(14)
+                    .text_color(TEXT)
+                    .opacity(0.75)
+                    .line_height(BODY_MEDIUM_LINE)
+                    .character_spacing(BODY_MEDIUM_SPACING)
+                    .fill_x()
+                    .margin((0, 0, 0, 16)),
+                SkiaStack::new().spacing(10).fill_x().children((
+                    menu_card("Even rows", "Every row one height", ICON_VIEW_AGENDA_OUTLINED, Mode::List, false),
+                    menu_card("Uneven rows", "A bio of 1 to 4 lines", ICON_NOTES, Mode::List, true),
+                    menu_card("Load more", "Endless feed, 50-row pages", ICON_DYNAMIC_FEED_OUTLINED, Mode::LoadMore, false),
+                    menu_card("Load more, uneven", "Endless feed with bios", ICON_PLAYLIST_ADD, Mode::LoadMore, true),
+                )),
+            )),
+        ))
+}
+
+fn menu_card(title: &str, subtitle: &str, icon: &'static str, mode: Mode, uneven: bool) -> Build<SkiaShape> {
+    SkiaShape::new()
+        .corner_radius(12)
+        .background_color(HEADER)
+        .fill_x()
+        .height_request(84)
+        .padding((16, 0))
+        .on_tapped(move |_me, app: &mut App, cx| app.open(mode, uneven, cx))
+        .children(SkiaLayout::new().fill().children((
+            SkiaShape::new()
+                .shape_type(ShapeType::Circle)
+                .width_request(40)
+                .height_request(40)
+                .background_color(PRIMARY_CONTAINER)
+                .vertical_options(LayoutOptions::Center)
+                .children(SkiaSvg::from_string(icon).tint_color(PRIMARY).width_request(24).height_request(24).center()),
+            SkiaStack::new().spacing(0).margin((56, 0, 40, 0)).fill_x().vertical_options(LayoutOptions::Center).children((
+                SkiaLabel::new(title).font_size(16).font_weight(600).text_color(ON_SURFACE).line_height(BODY_LARGE_LINE).character_spacing(BODY_LARGE_SPACING).max_lines(1),
+                SkiaLabel::new(subtitle).font_size(14).text_color(ON_SURFACE_VARIANT).line_height(BODY_MEDIUM_LINE).character_spacing(BODY_MEDIUM_SPACING).max_lines(1),
+            )),
+            SkiaSvg::from_string(ICON_CHEVRON_RIGHT)
+                .tint_color(ON_SURFACE_VARIANT)
+                .width_request(24)
+                .height_request(24)
+                .horizontal_options(LayoutOptions::End)
+                .vertical_options(LayoutOptions::Center),
+        )))
+}
+
+fn bench(app: &mut App) -> Build<SkiaLayout> {
     SkiaGrid::new()
         .fill()
-        .background_color(PAGE)
         .row_definitions("Auto,Auto,*")
         .row_spacing(0)
-        .assign(&mut app.root)
+        .observe(|me, app: &App| me.set_is_visible(app.screen == Screen::Bench))
         .children((
-            // the app bar of the Flutter twin (56 points)
-            SkiaLabel::new(title).font_size(22).text_color(TEXT).height_request(56).padding((16, 14)).fill_x().row(0),
-            stats_header(list_mode).row(1),
+            app_bar(
+                |app| {
+                    match (app.mode, app.uneven) {
+                        (Mode::List, false) => "DrawnUI, even rows",
+                        (Mode::List, true) => "DrawnUI, uneven rows",
+                        (Mode::LoadMore, false) => "DrawnUI, load more",
+                        (Mode::LoadMore, true) => "DrawnUI, load more, uneven",
+                    }
+                    .to_owned()
+                },
+                true,
+            )
+            .row(0),
+            stats_header().row(1),
             SkiaScroll::new().fill().assign(&mut app.scroll).row(2).content(
                 SkiaStack::new()
                     .spacing(0)
                     .recycling_template(RecyclingTemplate::Enabled)
                     // even rows: every row has the height of the first one; uneven rows are measured as they come
-                    .measure_items_strategy(if uneven { MeasuringStrategy::MeasureVisible } else { MeasuringStrategy::MeasureFirst })
+                    .measure_items_strategy(if app.uneven { MeasuringStrategy::MeasureVisible } else { MeasuringStrategy::MeasureFirst })
                     .assign(&mut app.list)
-                    .items(|app: &App| app.items.len(), move || row_cell(uneven), bind_row),
+                    .items(|app: &App| app.items.len(), row_cell, bind_row),
             ),
         ))
 }
 
 /// Result of the last run and the run button, as the bench's StatsHeader (one fixed height in every run and in the
 /// other apps: the list gets the same room whatever the numbers say); the feed has a one-line status there instead.
-fn stats_header(list_mode: bool) -> Build<SkiaLayout> {
+fn stats_header() -> Build<SkiaLayout> {
     SkiaLayout::new().fill_x().children((
         SkiaShape::new()
             .corner_radius(16)
@@ -363,35 +523,61 @@ fn stats_header(list_mode: bool) -> Build<SkiaLayout> {
             .padding((16, 12))
             .height_request(166)
             .fill_x()
-            .is_visible(list_mode)
+            .observe(|me, app: &App| me.set_is_visible(app.mode == Mode::List))
             .children(SkiaStack::new().spacing(4).fill_x().children((
                 SkiaRow::new().spacing(8).children((
                     SkiaLabel::new("")
                         .font_size(28)
                         .font_attributes(FontAttributes::Bold)
                         .text_color(TEXT)
+                        .line_height(BODY_MEDIUM_LINE)
+                        .character_spacing(BODY_MEDIUM_SPACING)
                         .max_lines(1)
                         .observe(|me, app: &App| me.set_text(app.total_text.as_str())),
                     SkiaLabel::new("")
                         .font_size(12)
                         .text_color(TEXT)
+                        .line_height(BODY_MEDIUM_LINE)
+                        .character_spacing(BODY_MEDIUM_SPACING)
+                        .margin((0, 0, 0, 3))
                         .vertical_options(LayoutOptions::End)
                         .observe(|me, app: &App| me.set_text(app.run_label.as_str())),
                 )),
-                SkiaLabel::new("").font_size(12).text_color(TEXT).max_lines(1).observe(|me, app: &App| me.set_text(app.throughput.as_str())),
-                SkiaLabel::new("").font_size(12).text_color(TEXT).opacity(0.8).max_lines(1).observe(|me, app: &App| me.set_text(app.phases.as_str())),
-                SkiaButton::new("Run benchmark").fill_x().margin((0, 8, 0, 0)).on_tapped(|_me, app: &mut App, cx| app.load_items(cx)),
+                SkiaLabel::new("").font_size(12).text_color(TEXT).line_height(BODY_MEDIUM_LINE).character_spacing(BODY_MEDIUM_SPACING).max_lines(1).observe(|me, app: &App| me.set_text(app.throughput.as_str())),
+                SkiaLabel::new("").font_size(12).text_color(TEXT).opacity(0.8).line_height(BODY_MEDIUM_LINE).character_spacing(BODY_MEDIUM_SPACING).max_lines(1).observe(|me, app: &App| me.set_text(app.phases.as_str())),
+                // BenchFlutter's FilledButton: a pill 40 points tall, grayed while a run is going
+                SkiaShape::new()
+                    .corner_radius(20)
+                    .height_request(40)
+                    .fill_x()
+                    // FilledButton's 48-point tap target around its 40-point pill: 4 points above it
+                    .margin((0, 12, 0, 0))
+                    .background_color(PRIMARY)
+                    .observe(|me, app: &App| me.set_background_color(if app.idle() { PRIMARY } else { DISABLED_FILL }))
+                    .on_tapped(|_me, app: &mut App, cx| app.load_items(cx))
+                    .children(
+                        SkiaLabel::new("Run benchmark")
+                            .font_size(14)
+                            .font_weight(500)
+                            .character_spacing(LABEL_LARGE_SPACING)
+                            .text_color(ON_PRIMARY)
+                            .center()
+                            .observe(|me, app: &App| me.set_text_color(if app.idle() { ON_PRIMARY } else { DISABLED_TEXT })),
+                    ),
             ))),
         // the feed's status line, as LoadMorePage.cs: 13 points, one line, 20 points tall
         SkiaLabel::new("")
             .font_size(13)
             .text_color(TEXT)
+            .character_spacing(BODY_MEDIUM_SPACING)
             .margin((16, 8))
             .height_request(20)
             .max_lines(1)
             .vertical_text_alignment(TextAlignment::Center)
-            .is_visible(!list_mode)
-            .observe(|me, app: &App| me.set_text(app.total_text.as_str())),
+            .observe(|me, app: &App| {
+                me.set_is_visible(app.mode == Mode::LoadMore);
+                me.set_text(app.total_text.as_str());
+            }),
     ))
 }
 
@@ -414,14 +600,14 @@ struct RowHandles {
 
 /// RichRowCell.cs of the bench: avatar with initials, name, email, optional bio, two tag pills, score pill,
 /// department, status dot. Same sizes and paddings; the row is one cached bitmap (UseCache Image, as the bench runs).
-fn row_cell(with_bio: bool) -> (Build<SkiaLayout>, RowHandles) {
+fn row_cell() -> (Build<SkiaLayout>, RowHandles) {
     let mut h = RowHandles::default();
     let pill = |out: &mut Handle<SkiaLabel>| {
         SkiaShape::new()
             .corner_radius(9)
             .padding((7, 2))
             .background_color(PILL)
-            .children(SkiaLabel::new("").font_size(10).text_color(ON_PILL).assign(out))
+            .children(SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING).font_size(10).text_color(ON_PILL).assign(out))
     };
     let tags = SkiaRow::new().spacing(4).children((pill(&mut h.tag1), pill(&mut h.tag2)));
     let cell = SkiaLayout::new().fill_x().padding((16, 4)).use_cache(CacheType::Image).children(
@@ -435,7 +621,7 @@ fn row_cell(with_bio: bool) -> (Build<SkiaLayout>, RowHandles) {
                     .assign(&mut h.avatar)
                     .column(0)
                     .children(
-                        SkiaLabel::new("")
+                        SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING)
                             .font_size(15)
                             .font_attributes(FontAttributes::Bold)
                             .text_color(Color::WHITE)
@@ -443,9 +629,9 @@ fn row_cell(with_bio: bool) -> (Build<SkiaLayout>, RowHandles) {
                             .assign(&mut h.initials),
                     ),
                 SkiaStack::new().spacing(3).vertical_options(LayoutOptions::Center).column(1).children((
-                    SkiaLabel::new("").font_size(15).font_attributes(FontAttributes::Bold).text_color(TEXT).max_lines(1).assign(&mut h.title),
-                    SkiaLabel::new("").font_size(11).text_color(TEXT).opacity(0.7).max_lines(1).assign(&mut h.email),
-                    SkiaLabel::new("").font_size(12).text_color(TEXT).opacity(0.85).fill_x().is_visible(with_bio).assign(&mut h.bio),
+                    SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING).font_size(15).font_attributes(FontAttributes::Bold).text_color(TEXT).max_lines(1).assign(&mut h.title),
+                    SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING).font_size(11).text_color(TEXT).opacity(0.7).max_lines(1).assign(&mut h.email),
+                    SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING).font_size(12).text_color(TEXT).opacity(0.85).fill_x().is_visible(false).assign(&mut h.bio),
                     tags,
                 )),
                 SkiaStack::new()
@@ -460,13 +646,13 @@ fn row_cell(with_bio: bool) -> (Build<SkiaLayout>, RowHandles) {
                             .horizontal_options(LayoutOptions::End)
                             .assign(&mut h.score_pill)
                             .children(
-                                SkiaLabel::new("")
+                                SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING)
                                     .font_size(12)
                                     .font_attributes(FontAttributes::Bold)
                                     .text_color(Color::WHITE)
                                     .assign(&mut h.score),
                             ),
-                        SkiaLabel::new("")
+                        SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING)
                             .font_size(10)
                             .text_color(TEXT)
                             .opacity(0.75)
@@ -479,7 +665,7 @@ fn row_cell(with_bio: bool) -> (Build<SkiaLayout>, RowHandles) {
                                 .height_request(8)
                                 .vertical_options(LayoutOptions::Center)
                                 .assign(&mut h.dot),
-                            SkiaLabel::new("")
+                            SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING)
                                 .font_size(10)
                                 .text_color(TEXT)
                                 .vertical_options(LayoutOptions::Center)
@@ -490,6 +676,19 @@ fn row_cell(with_bio: bool) -> (Build<SkiaLayout>, RowHandles) {
         ),
     );
     (cell, h)
+}
+
+/// 83333 -> "83,333", as BenchFlutter writes it.
+fn thousands(n: u128) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
 }
 
 fn set_text(cx: &mut Cx, label: Handle<SkiaLabel>, text: &str) {
@@ -511,8 +710,11 @@ fn bind_row(h: &RowHandles, app: &App, index: usize, cx: &mut Cx) {
     set_text(cx, h.initials, &item.initials);
     set_text(cx, h.title, &item.title);
     set_text(cx, h.email, &item.email);
-    if app.uneven {
-        set_text(cx, h.bio, item.bio());
+    if let Some(mut bio) = cx.get_mut(h.bio) {
+        bio.set_is_visible(app.uneven);
+        if app.uneven {
+            bio.set_text(item.bio().to_owned());
+        }
     }
     set_text(cx, h.tag1, &item.tag1);
     set_text(cx, h.tag2, &item.tag2);
@@ -539,12 +741,27 @@ pub fn run() {
     drawnui::run_sized("ListBench Rust", 412.0, 900.0, || {
         let (mode, uneven, autorun) = *MODE.get().expect("mode");
         let mut started = false;
-        Box::new(Ui::new(App::new(mode, uneven, autorun), build).on_canvas_resized(move |app: &mut App, _size, cx| {
+        Box::new(Ui::new(App::new(mode, uneven, autorun), build)
+        // Roboto as Flutter draws it: regular (the default font), medium (Material's labels) and bold faces
+        .font_weight("Roboto", "assets/roboto-regular.ttf", 400)
+        .font_weight("Roboto", "assets/roboto-medium.ttf", 500)
+        .font_weight("Roboto", "assets/roboto-bold.ttf", 700)
+        .on_canvas_resized(move |app: &mut App, _size, cx| {
             if !std::mem::replace(&mut started, true) {
-                // arrive with data: the first (cold) run starts with the page
-                app.load_items(cx);
+                // a check opened at launch arrives with data: its first (cold) run starts with the page
+                if app.screen == Screen::Bench {
+                    app.load_items(cx);
+                }
                 cx.start_frame_loop(app.root, tick);
             }
+        })
+        // Android Back on a check opened from the menu returns to the menu (as BenchFlutter's page pop)
+        .on_key_down(|app: &mut App, event, cx| {
+            if event.key == "BrowserBack" && app.screen == Screen::Bench && app.from_menu {
+                app.back(cx);
+                return true;
+            }
+            false
         }))
     });
 }
