@@ -738,16 +738,21 @@ pub fn run() {
     let (mode, autorun) = match parts.next() {
         Some("list") => (Mode::List, true),
         Some("loadmore") => (Mode::LoadMore, true),
-        // a list with one cold run and no protocol, to look at it (screenshots)
+        // a list opened at launch with one cold run and no protocol (screenshots, start-up videos)
         Some("view") => (Mode::List, false),
         _ => (Mode::List, false),
     };
+    let view = setting.starts_with("view");
     let uneven = parts.next() == Some("uneven");
-    let _ = MODE.set((mode, uneven, autorun));
+    let _ = MODE.set((mode, uneven, autorun, view));
     drawnui::run_sized("ListBench Rust", 412.0, 900.0, || {
-        let (mode, uneven, autorun) = *MODE.get().expect("mode");
+        let (mode, uneven, autorun, view) = *MODE.get().expect("mode");
+        let mut app = App::new(mode, uneven, autorun);
+        if view {
+            app.screen = Screen::Bench;
+        }
         let mut started = false;
-        Box::new(Ui::new(App::new(mode, uneven, autorun), build)
+        Box::new(Ui::new(app, build)
         // Roboto as Flutter draws it: regular (the default font), medium (Material's labels) and bold faces
         .font_weight("Roboto", "assets/roboto-regular.ttf", 400)
         .font_weight("Roboto", "assets/roboto-medium.ttf", 500)
@@ -773,7 +778,7 @@ pub fn run() {
 }
 
 // run_sized takes a plain fn, so the launch setting reaches it through a static.
-static MODE: std::sync::OnceLock<(Mode, bool, bool)> = std::sync::OnceLock::new();
+static MODE: std::sync::OnceLock<(Mode, bool, bool, bool)> = std::sync::OnceLock::new();
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
