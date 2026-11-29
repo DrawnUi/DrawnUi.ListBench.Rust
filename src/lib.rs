@@ -237,7 +237,13 @@ impl App {
         // startup: process start to the end of the first frame (its start plus the CPU time it took, read on the next one)
         if !self.startup_logged {
             match self.first_frame_at {
-                None => self.first_frame_at = probe::since_start_ms(),
+                None => {
+                    self.first_frame_at = probe::since_start_ms();
+                    // for the on-screen check: SurfaceFlinger's frame times are on this clock
+                    if let Some(start) = probe::start_monotonic_ms() {
+                        probe::log(&format!("startMono kind=rust ms={start:.0}"));
+                    }
+                }
                 Some(at) => {
                     self.startup_logged = true;
                     probe::log(&format!("startup kind=rust firstFrameMs={:.0}", at + cx.frame_stats().frame_time_ms as f64));

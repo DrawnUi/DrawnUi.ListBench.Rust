@@ -148,3 +148,30 @@ pub fn since_start_ms() -> Option<f64> {
         None
     }
 }
+/// When this process started, on the monotonic clock (CLOCK_MONOTONIC, the clock of SurfaceFlinger's frame times), in
+/// ms: the monotonic time now minus `since_start_ms`.
+pub fn start_monotonic_ms() -> Option<f64> {
+    let since = since_start_ms()?;
+    #[cfg(target_os = "android")]
+    {
+        #[repr(C)]
+        struct Timespec {
+            sec: i64,
+            nsec: i64,
+        }
+        unsafe extern "C" {
+            fn clock_gettime(clock: i32, ts: *mut Timespec) -> i32;
+        }
+        let mut ts = Timespec { sec: 0, nsec: 0 };
+        // SAFETY: a valid timespec; 1 = CLOCK_MONOTONIC.
+        if unsafe { clock_gettime(1, &mut ts) } != 0 {
+            return None;
+        }
+        Some(ts.sec as f64 * 1000.0 + ts.nsec as f64 / 1e6 - since)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = since;
+        None
+    }
+}
