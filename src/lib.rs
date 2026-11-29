@@ -8,7 +8,7 @@ mod data;
 mod probe;
 
 use std::any::Any;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
@@ -40,8 +40,7 @@ const WATCH_MS: f64 = 12_000.0;
 
 /// Rows bound so far (a cell made or rebound to an item).
 static BINDS: AtomicUsize = AtomicUsize::new(0);
-/// A row within ROWS_AHEAD of the end was bound: the feed asks for the next page.
-static NEAR_END: AtomicBool = AtomicBool::new(false);
+
 
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
@@ -202,7 +201,11 @@ impl App {
             }
             touched = true;
         }
-        if self.mode == Mode::LoadMore && NEAR_END.swap(false, Ordering::Relaxed) {
+        // the next page is asked for 20 rows before the end of what is on screen (CollectionView
+        // RemainingItemsThreshold); not from bind: MeasureVisible binds rows ahead to measure them
+        if self.mode == Mode::LoadMore
+            && cx.find::<SkiaLayout>(self.list).and_then(|l| l.visible_items()).is_some_and(|(_, last)| last + ROWS_AHEAD >= self.items.len())
+        {
             self.load_page(cx);
         }
         if self.autorun {
@@ -492,10 +495,7 @@ fn bind_row(h: &RowHandles, app: &App, index: usize, cx: &mut Cx) {
     set_text(cx, h.department, &item.department);
     set_fill(cx, h.dot, item.status_color);
     set_text(cx, h.status, item.status_label);
-    // the next page is asked for 20 rows before the end (CollectionView RemainingItemsThreshold)
-    if app.mode == Mode::LoadMore && index + ROWS_AHEAD >= app.items.len() {
-        NEAR_END.store(true, Ordering::Relaxed);
-    }
+
 }
 
 pub fn run() {

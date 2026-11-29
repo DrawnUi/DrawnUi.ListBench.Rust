@@ -1,11 +1,12 @@
 #!/bin/sh
 # Runs every check on the Android phone adb sees, one cold launch per check, and prints the result lines.
 # Same protocol and the same flings as dev/run-all.sh of DrawnUi.ListBench and ListBench.Flutter.
-#   dev/run-all.sh [rounds]
+#   dev/run-all.sh [rounds] [list|loadmore]   (both by default)
 set -e
 P=com.drawnui.listbench_rust
 A=$P/com.google.androidgamesdk.GameActivity
 ROUNDS=${1:-1}
+ONLY=${2:-}
 LOG=$(mktemp)
 # the app's lines are streamed to a file: the phone's small log buffer drops them under system log spam
 wait_for() { timeout "$2" sh -c "until grep -q \"$1\" $LOG; do sleep 0.5; done" || echo "  timed out waiting for: $1"; }
@@ -31,8 +32,8 @@ check() { # mode rows
 }
 
 for r in $(seq 1 $ROUNDS); do
-  for rows in even uneven; do check list $rows; done
-  for rows in even uneven; do check loadmore $rows; done
+  [ "$ONLY" = loadmore ] || for rows in even uneven; do check list $rows; done
+  [ "$ONLY" = list ] || for rows in even uneven; do check loadmore $rows; done
 done
 
 adb shell am force-stop $P
