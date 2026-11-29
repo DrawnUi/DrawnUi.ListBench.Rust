@@ -504,6 +504,8 @@ pub fn run() {
     let (mode, autorun) = match parts.next() {
         Some("list") => (Mode::List, true),
         Some("loadmore") => (Mode::LoadMore, true),
+        // a list with one cold run and no protocol, to look at it (screenshots)
+        Some("view") => (Mode::List, false),
         _ => (Mode::List, false),
     };
     let uneven = parts.next() == Some("uneven");
