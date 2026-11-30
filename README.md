@@ -17,19 +17,19 @@ Blackview BV8800 (90 Hz screen), Android, Release builds, 3 runs each.
 | | DrawnUI for Rust | Flutter |
 |---|---|---|
 | **General** | | |
-| App start: tap on icon to first content<br><sub>median of 20 starts</sub> | 0.209 s (0.178–0.259) | 0.269 s (0.231–0.353) |
+| App start: tap on icon to first content<br><sub>median of 40 starts</sub> | 0.21 s (0.18–0.26) | 0.27 s (0.23–0.35) |
 | Frames drawn while scrolling<br><sub>smoothness: a new picture on every screen refresh, 90 times a second</sub> | every frame | every frame |
 | Endless feed: late frames in 12 s of flings | 0 | 0–2 |
 | Endless feed: waiting at list end<br><sub>time at the end of the feed before the next page shows</sub> | 0–0.2 s | 0–0.4 s |
 | **Rows of same height** | | |
 | Late frames per scroll<br><sub>stutters: moments the picture froze for at least one refresh</sub> | 0 | 5–6 |
 | Slowest 1% of frames<br><sub>worst hitches: 11 ms looks smooth, 100 ms is a freeze you see</sub> | 11.8–12.1 ms | 17.1–20.8 ms |
-| Rows on screen after reload<br><sub>from new data to rows on screen</sub> | 10–11 ms | 19–31 ms |
+| Rows on screen after reload<br><sub>from new data to rows on screen</sub> | 11 ms | 22–24 ms |
 | Memory | 224 MB | 226 MB |
 | **Rows of different heights** | | |
 | Late frames per scroll | 1 | 2–5 |
 | Slowest 1% of frames | 12.0–12.4 ms | 13.8–17.3 ms |
-| Rows on screen after reload | 9–12 ms | 13–25 ms |
+| Rows on screen after reload | 10–11 ms | 16–19 ms |
 | Memory | 290 MB | 225 MB |
 
 All four lists side by side (with DrawnUI for .NET and CollectionView): [DrawnUi.ListBench](https://github.com/taublast/DrawnUi.ListBench).
@@ -54,7 +54,7 @@ Each check prints one `LISTBENCH` line to logcat (tag `listbench`):
 - `reload`: from binding the new items to the first frame that shows rows;
 - `atEndMs`: time spent at the end of the feed waiting for the next page.
 
-App start is read from screen recordings, frame by frame: from the tap on the icon to the first frame with content. The app was not on its first run after install. Both apps were started 20 times each, alternating, from a stopped app; DrawnUI for Rust showed its content first in all 20 rounds. The first frame with content is found by a script on the recording's own frame timestamps: the first frame where the app's content starts to appear, by the same rule for both apps.
+App start is read from screen recordings, frame by frame: from the tap on the icon to the first frame with content. The app was not on its first run after install. Both apps were started 40 times each, alternating, from a stopped app; DrawnUI for Rust showed its content first in 39 of 40 rounds. The first frame with content is found by a script on the recording's own frame timestamps: the first frame where the app's content starts to appear, by the same rule for both apps.
 
 ## Build and run
 
