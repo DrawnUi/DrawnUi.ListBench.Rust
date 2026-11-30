@@ -745,7 +745,7 @@ pub fn run() {
     let view = setting.starts_with("view");
     let uneven = parts.next() == Some("uneven");
     let _ = MODE.set((mode, uneven, autorun, view));
-    drawnui::run_sized("ListBench Rust", 412.0, 900.0, || {
+    drawnui::run_sized("List Benchmarks", 412.0, 900.0, || {
         let (mode, uneven, autorun, view) = *MODE.get().expect("mode");
         let mut app = App::new(mode, uneven, autorun);
         if view {
