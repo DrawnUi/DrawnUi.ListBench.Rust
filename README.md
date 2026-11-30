@@ -21,7 +21,7 @@ Blackview BV8800 (90 Hz screen), Android, Release builds, 3 runs each.
 | Frames drawn while scrolling<br><sub>smoothness: a new picture on every screen refresh, 90 times a second</sub> | every frame | every frame |
 | Endless feed: late frames in 12 s of flings | 0 | 0–2 |
 | Endless feed: waiting at list end<br><sub>time at the end of the feed before the next page shows</sub> | 0–0.2 s | 0–0.4 s |
-| **Rows of one height** | | |
+| **Rows of same height** | | |
 | Late frames per scroll<br><sub>stutters: moments the picture froze for at least one refresh</sub> | 0 | 5–6 |
 | Slowest 1% of frames<br><sub>worst hitches: 11 ms looks smooth, 100 ms is a freeze you see</sub> | 11.8–12.1 ms | 17.1–20.8 ms |
 | Rows on screen after reload<br><sub>from new data to rows on screen</sub> | 10–11 ms | 19–31 ms |
@@ -38,7 +38,7 @@ All four lists side by side (with DrawnUI for .NET and CollectionView): [DrawnUi
 
 - **Data**: 10,000 contact cards from a seeded generator. It's a port of .NET's `Random(42)` and produces JSON byte for byte identical to the .NET bench (`cargo test --lib` checks it). Same four timed phases as the original: JSON, LINQ, Dates, Bind.
 - **Row**: avatar with initials, name, email, two tag pills, score pill, department and status dot. Rows of different heights add a bio of 1 to 4 lines. Each row is cached as one bitmap (`CacheType::Image`).
-- **Rows of one height**: `MeasuringStrategy::MeasureFirst`. **Rows of different heights**: `MeasureVisible`. Cells are recycled (`items(count, template, bind)`).
+- **Rows of same height**: `MeasuringStrategy::MeasureFirst`. **Rows of different heights**: `MeasureVisible`. Cells are recycled (`items(count, template, bind)`).
 - **List test**: 1 cold and 14 warm loads, then one scroll of 20,000 points at constant speed over 5 seconds, moved once per frame from code.
 - **Endless feed**: 50-row pages, next page asked 20 rows before the end, 800 ms of simulated network, 12 s of real flings sent by adb.
 
