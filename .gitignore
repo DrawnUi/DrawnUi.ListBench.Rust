@@ -3,3 +3,4 @@
 /android/.gradle
 /android/jniLibs
 /android/stage
+/dist

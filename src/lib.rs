@@ -191,11 +191,17 @@ impl App {
         }
         let (tx, rx) = mpsc::channel();
         let json = self.json.clone();
-        std::thread::spawn(move || {
+        let work = move || {
             let json = json.unwrap_or_else(|| Arc::new(data::build_json(data::ITEM_COUNT)));
             let phases = data::run_phases(&json);
             let _ = tx.send((json, phases));
-        });
+        };
+        // the browser build has no threads: there the phases run here, and the next frame binds them
+        if cfg!(target_os = "emscripten") {
+            work();
+        } else {
+            std::thread::spawn(work);
+        }
         self.rx = Some(rx);
     }
 
@@ -776,8 +782,15 @@ pub fn run() {
 
 /// Roboto from the phone (/system/fonts: the faces Flutter draws with), nothing shipped in the app. DrawnUI registers
 /// bytes at the regular weight, so each face has its own name: the regular one is the default font, labels name
-/// "RobotoMedium" or "RobotoBold". Elsewhere (desktop) the system default font stays.
+/// "RobotoMedium" or "RobotoBold". The browser has no system fonts: there the same three faces come with the page
+/// (assets/). Elsewhere (desktop) the system default font stays.
 fn system_roboto(ui: Ui<App>) -> Ui<App> {
+    if cfg!(target_os = "emscripten") {
+        return ui
+            .font("Roboto", "assets/roboto-regular.ttf")
+            .font("RobotoMedium", "assets/roboto-medium.ttf")
+            .font("RobotoBold", "assets/roboto-bold.ttf");
+    }
     let face = |name: &str| std::fs::read(format!("/system/fonts/Roboto-{name}.ttf")).ok();
     match (face("Regular"), face("Medium"), face("Bold")) {
         (Some(regular), Some(medium), Some(bold)) => {

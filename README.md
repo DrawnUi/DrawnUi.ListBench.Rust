@@ -78,6 +78,16 @@ adb logcat -s listbench
 - `debug.listbench`: `list,even`, `list,uneven`, `loadmore,even`, `loadmore,uneven`, or `off` for the menu.
 - `dev/run-all.sh [rounds] [list|loadmore]` runs all four checks and prints the result lines.
 
+## In the browser
+
+The same app runs in a browser (WebAssembly, WebGL):
+
+```
+pwsh dev/web.ps1          # builds into dist\: the page, ListBenchRust.js / .wasm, Roboto, drawnui_host.js
+```
+
+Serve `dist` over http and open `index.html`. Needs [emsdk](https://emscripten.org/docs/getting_started/downloads.html) and `rustup target add wasm32-unknown-emscripten`; Skia comes prebuilt. The page keeps out of the browser's history, so it can be embedded in an `<iframe>`. The browser has no threads here, so the data is prepared on the main thread.
+
 ## Links
 
 - DrawnUI for Rust: [repo](https://github.com/DrawnUi/DrawnUi.Rust), [crate](https://crates.io/crates/drawnui), [demo in your browser](https://hellorust.drawnui.net)

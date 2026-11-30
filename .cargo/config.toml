@@ -1,3 +1,19 @@
 # Android 15+ refuses libraries aligned for 4 KB pages.
 [target.'cfg(target_os = "android")']
 rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+# The browser (wasm32-unknown-emscripten): emsdk's tools on PATH (dev/web.ps1), em++ links.
+[target.wasm32-unknown-emscripten]
+linker = "em++"
+rustflags = [
+    "-C", "link-arg=-sMAX_WEBGL_VERSION=2",
+    "-C", "link-arg=-sMODULARIZE=1",
+    "-C", "link-arg=-sEXPORT_NAME=createDrawnUi",
+    "-C", "link-arg=-sEXPORTED_RUNTIME_METHODS=GL,HEAPU8,UTF8ToString",
+    "-C", "link-arg=-sALLOW_MEMORY_GROWTH=1",
+    # 1 MB main-thread stack (emscripten's default 64 KB overflows on deep pages) and the overflow check
+    "-C", "link-arg=-sSTACK_SIZE=1048576",
+    "-C", "link-arg=-sSTACK_OVERFLOW_CHECK=1",
+    # Skia references __gxx_personality_v0, which emscripten no longer stubs
+    "-C", "link-arg=-sERROR_ON_UNDEFINED_SYMBOLS=0",
+]
