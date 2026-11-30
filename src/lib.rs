@@ -447,7 +447,7 @@ fn menu() -> Build<SkiaLayout> {
                     .fill_x()
                     .margin((0, 0, 0, 16)),
                 SkiaStack::new().spacing(10).fill_x().children((
-                    menu_card("Even rows", "Every row one height", ICON_VIEW_AGENDA_OUTLINED, Mode::List, false),
+                    menu_card("Even rows", "Every row same height", ICON_VIEW_AGENDA_OUTLINED, Mode::List, false),
                     menu_card("Uneven rows", "A bio of 1 to 4 lines", ICON_NOTES, Mode::List, true),
                     menu_card("Load more", "Endless feed, 50-row pages", ICON_DYNAMIC_FEED_OUTLINED, Mode::LoadMore, false),
                     menu_card("Load more, uneven", "Endless feed with bios", ICON_PLAYLIST_ADD, Mode::LoadMore, true),
