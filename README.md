@@ -1,29 +1,85 @@
-# ListBench Rust
+# DrawnUi.ListBench.Rust
 
-DrawnUI for Rust twin of [DrawnUi.ListBench](../DrawnUi.ListBench) and [ListBench.Flutter](../ListBench.Flutter): the same 10,000-row list, the same data, the same row and the same measurements, on the same phone.
+10,000-row recycled list on Android, built with [DrawnUI for Rust](https://github.com/DrawnUi/DrawnUi.Rust) (the `drawnui` crate). It's one of three twin apps that run the same benchmark:
 
-## Same as the other two
+| App | Built with | Repo |
+|---|---|---|
+| DrawnUI for Rust | `drawnui` crate, Skia, Vulkan | this repo |
+| Flutter | Flutter 3.50 `ListView.builder` | [DrawnUi.ListBench.Flutter](https://github.com/taublast/DrawnUi.ListBench.Flutter) |
+| .NET MAUI | DrawnUI for .NET list and MAUI `CollectionView` in one app | [DrawnUi.ListBench](https://github.com/taublast/DrawnUi.ListBench) |
 
-- **Data**: the bench's seeded generator (`.NET Random(42)` ported, byte-identical JSON, checked by `cargo test --lib`), the same four timed phases, logged as `LISTBENCH result`.
-- **Row**: avatar with initials, name, email, two tag pills, score pill, department, status dot; same sizes, paddings and colors (dark theme, as the phone runs). Uneven rows add the 1 to 4 line bio. One cached bitmap per row (`CacheType::Image`, as the bench runs).
-- **Even rows**: `MeasuringStrategy::MeasureFirst`. **Uneven rows**: `MeasureVisible`. Recycled cells (`items(count, template, bind)`).
-- **List protocol**: 1 cold + 14 warm runs, then one scroll of 20,000 points at constant speed over 5 seconds, moved once per frame.
-- **Load more**: 50-row pages, next page asked 20 rows before the end, 800 ms simulated network, 12 s of real flings sent by adb.
+All three use same data, same row design and size, same menu and header, same Roboto font from the phone, and same measurements.
 
-DrawnUI for Rust: crates.io `drawnui = "=1.3.1"`, Android drawn with Vulkan (the default).
+## Results: DrawnUI for Rust vs Flutter
+
+Blackview BV8800 (90 Hz screen), Android, Release builds, 3 runs each. Lower is better.
+
+| | DrawnUI for Rust | Flutter |
+|---|---|---|
+| **General** | | |
+| App start: tap on icon to first content (screen recordings) | 0.20–0.27 s | 0.31–0.33 s |
+| Frames drawn while scrolling | every frame | every frame |
+| Endless feed: late frames in 12 s of flings | 0 | 0–2 |
+| Endless feed: waiting at list end | 0–0.2 s | 0–0.4 s |
+| **Rows of one height** | | |
+| Late frames per scroll | 0 | 5–6 |
+| Slowest 1% of frames | 11.8–12.1 ms | 17.1–20.8 ms |
+| Rows on screen after reload | 10–11 ms | 19–31 ms |
+| Memory | 224 MB | 226 MB |
+| **Rows of different heights** | | |
+| Late frames per scroll | 1 | 2–5 |
+| Slowest 1% of frames | 12.0–12.4 ms | 13.8–17.3 ms |
+| Rows on screen after reload | 9–12 ms | 13–25 ms |
+| Memory | 290 MB | 225 MB |
+
+All four lists side by side (with DrawnUI for .NET and CollectionView): [DrawnUi.ListBench](https://github.com/taublast/DrawnUi.ListBench).
+
+## What the app does
+
+- **Data**: 10,000 contact cards from a seeded generator. It's a port of .NET's `Random(42)` and produces JSON byte for byte identical to the .NET bench (`cargo test --lib` checks it). Same four timed phases as the original: JSON, LINQ, Dates, Bind.
+- **Row**: avatar with initials, name, email, two tag pills, score pill, department and status dot. Rows of different heights add a bio of 1 to 4 lines. Each row is cached as one bitmap (`CacheType::Image`).
+- **Rows of one height**: `MeasuringStrategy::MeasureFirst`. **Rows of different heights**: `MeasureVisible`. Cells are recycled (`items(count, template, bind)`).
+- **List test**: 1 cold and 14 warm loads, then one scroll of 20,000 points at constant speed over 5 seconds, moved once per frame from code.
+- **Endless feed**: 50-row pages, next page asked 20 rows before the end, 800 ms of simulated network, 12 s of real flings sent by adb.
 
 ## What is measured
 
-`LISTBENCH scroll kind=rust`: `frames / median / p95 / p99 / max / long` = gaps between drawn frames (wall clock at the start of each frame), `long` = over 1.5x the median; `cpuP50 / cpuP99` = CPU time per frame; `ws` = resident memory; `rowBinds` = rows bound during the scroll; `reload` = bind to the first frame with rows.
+Each check prints one `LISTBENCH` line to logcat (tag `listbench`):
 
-## Run
+- `frames`, `median`, `p95`, `p99`, `max`: gaps between drawn frames (wall clock at the start of each frame);
+- `long`: late frames, over 1.5 times the median frame;
+- `cpuP50`, `cpuP99`: CPU time per frame;
+- `ws`: resident memory (`/proc/self/statm`);
+- `rowBinds`: rows bound during the scroll;
+- `reload`: from binding the new items to the first frame that shows rows;
+- `atEndMs`: time spent at the end of the feed waiting for the next page.
+
+App start is read from screen recordings, frame by frame: from the tap on the icon to the first frame with content. The app was not on its first run after install.
+
+## Build and run
+
+You need:
+
+- Rust (stable) with `rustup target add aarch64-linux-android`
+- [cargo-ndk](https://github.com/bbqsrc/cargo-ndk): `cargo install cargo-ndk`
+- Android SDK with platform-tools and NDK 26 (`sdkmanager "ndk;26.3.11579264"`), `ANDROID_HOME` pointing at it
+- JDK 17, `JAVA_HOME` pointing at it
+- PowerShell 7 for the build script, a shell with `adb` for the run script
+
+All dependencies come from crates.io. Skia is downloaded prebuilt with the `drawnui` crate. Two Android crates are patched from public forks ([android-activity](https://github.com/DrawnUi/android-activity), [winit](https://github.com/DrawnUi/winit)), the same ones DrawnUI for Rust builds with; `Cargo.toml` pins them.
 
 ```
-pwsh dev/android.ps1
-adb shell setprop debug.listbench list,uneven
+pwsh dev/android.ps1                                   # builds the arm64 APK and installs it
+adb shell setprop debug.listbench list,uneven          # which check runs at the next start
 adb shell am start -n com.drawnui.listbench_rust/com.google.androidgamesdk.GameActivity
 adb logcat -s listbench
 ```
 
-- `debug.listbench`: `list,even`, `list,uneven`, `loadmore,even`, `loadmore,uneven`
-- `dev/run-all.sh [rounds]` runs all four checks.
+- `debug.listbench`: `list,even`, `list,uneven`, `loadmore,even`, `loadmore,uneven`, or `off` for the menu.
+- `dev/run-all.sh [rounds] [list|loadmore]` runs all four checks and prints the result lines.
+
+## Links
+
+- DrawnUI for Rust: [repo](https://github.com/DrawnUi/DrawnUi.Rust), [crate](https://crates.io/crates/drawnui), [demo in your browser](https://hellorust.drawnui.net)
+- DrawnUI for .NET: [drawnui.net](https://drawnui.net)
+- Data generator and row design: "Virtual list (10k items)" page of the [HorusStudio Material Design Controls](https://github.com/HorusSoftwareUY/Maui.MaterialDesignControls) sample by Seba Cabrera

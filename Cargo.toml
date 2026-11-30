@@ -12,7 +12,7 @@ name = "ListBenchRust"
 path = "src/main.rs"
 
 [dependencies]
-# crates.io 1.3.1 = DrawnUi.Rust origin/main d28f7b4 (drawnui-rust, 2026-11-29).
+# DrawnUI for Rust from crates.io; Skia comes prebuilt with it.
 drawnui = "=1.3.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -21,7 +21,8 @@ serde_json = "1"
 lto = "thin"
 panic = "abort"
 
-# Android: the two patched crates DrawnUi.Rust itself builds with (sibling checkouts; see its Cargo.toml).
+# Android: the two patched crates DrawnUI for Rust builds with, from public forks (DrawnUI for Rust README, Android section):
+# android-activity 0.6.1 + a null check on the first editor focus, winit 0.30 + Android activity relaunch and insets.
 [patch.crates-io]
-android-activity = { path = "C:/Dev/Cases/GitHub/android-activity/android-activity" }
-winit = { path = "C:/Dev/Cases/GitHub/winit" }
+android-activity = { git = "https://github.com/DrawnUi/android-activity", rev = "d45520c015edc340c16770c2266d711327ce01f1" }
+winit = { git = "https://github.com/DrawnUi/winit", rev = "fd3685990f74fb3e8917ee56f3a33690b9471d16" }

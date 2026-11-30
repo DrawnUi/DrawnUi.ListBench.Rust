@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs every check on the Android phone adb sees, one cold launch per check, and prints the result lines.
-# Same protocol and the same flings as dev/run-all.sh of DrawnUi.ListBench and ListBench.Flutter.
+# Same protocol and the same flings as dev/run-all.sh of DrawnUi.ListBench and DrawnUi.ListBench.Flutter.
 #   dev/run-all.sh [rounds] [list|loadmore]   (both by default)
 set -e
 P=com.drawnui.listbench_rust
