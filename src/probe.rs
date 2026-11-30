@@ -115,7 +115,19 @@ pub fn setting() -> Option<String> {
         let len = unsafe { __system_property_get(c"debug.listbench".as_ptr(), value.as_mut_ptr()) };
         (len > 0).then(|| unsafe { CStr::from_ptr(value.as_ptr()) }.to_string_lossy().into_owned())
     }
-    #[cfg(not(target_os = "android"))]
+    // in the browser: ?bench=list|loadmore|view&rows=even|uneven, as the Flutter twin's web page
+    #[cfg(target_os = "emscripten")]
+    {
+        use std::ffi::{CStr, c_char};
+        unsafe extern "C" {
+            fn emscripten_run_script_string(script: *const c_char) -> *const c_char;
+        }
+        let script = c"(function(){var q=new URLSearchParams(location.search),b=q.get('bench');return b?b+','+(q.get('rows')||'even'):''})()";
+        // SAFETY: a NUL-terminated script; emscripten returns a NUL-terminated string it owns until the next call.
+        let value = unsafe { CStr::from_ptr(emscripten_run_script_string(script.as_ptr())) }.to_string_lossy().into_owned();
+        (!value.is_empty()).then_some(value)
+    }
+    #[cfg(not(any(target_os = "android", target_os = "emscripten")))]
     std::env::var("LISTBENCH").ok()
 }
 
