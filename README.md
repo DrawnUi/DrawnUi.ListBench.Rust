@@ -17,7 +17,7 @@ Blackview BV8800 (90 Hz screen), Android, Release builds, 3 runs each. Lower is 
 | | DrawnUI for Rust | Flutter |
 |---|---|---|
 | **General** | | |
-| App start: tap on icon to first content (screen recordings) | 0.20–0.27 s | 0.31–0.33 s |
+| App start: tap on icon to first content (3 screen recordings) | 0.200 / 0.267 / 0.250 s | 0.333 / 0.307 / 0.267 s |
 | Frames drawn while scrolling | every frame | every frame |
 | Endless feed: late frames in 12 s of flings | 0 | 0–2 |
 | Endless feed: waiting at list end | 0–0.2 s | 0–0.4 s |
@@ -54,7 +54,7 @@ Each check prints one `LISTBENCH` line to logcat (tag `listbench`):
 - `reload`: from binding the new items to the first frame that shows rows;
 - `atEndMs`: time spent at the end of the feed waiting for the next page.
 
-App start is read from screen recordings, frame by frame: from the tap on the icon to the first frame with content. The app was not on its first run after install.
+App start is read from screen recordings, frame by frame: from the tap on the icon to the first frame with content. The app was not on its first run after install. In each of the three recordings DrawnUI for Rust showed its content first, by 0.017 to 0.133 s.
 
 ## Build and run
 
