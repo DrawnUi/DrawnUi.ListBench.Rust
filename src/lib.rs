@@ -215,7 +215,7 @@ impl App {
         let bind = sw.elapsed().as_millis();
         let total = r.total + bind;
         self.runs += 1;
-        self.run_label = if self.runs == 1 { "cold".into() } else { format!("warm #{}", self.runs) };
+        self.run_label = if self.runs == 1 { "to load data, cold".into() } else { format!("to load data, warm #{}", self.runs) };
         self.phases = format!("JSON {} ms · LINQ {} ms · Dates {} ms · Bind {bind} ms", r.json, r.linq, r.dates);
         let per_second = if total > 0 { data::ITEM_COUNT as u128 * 1000 / total } else { 0 };
         self.throughput = format!("10,000 items · {} items/s", thousands(per_second));
