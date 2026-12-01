@@ -187,3 +187,25 @@ pub fn start_monotonic_ms() -> Option<f64> {
         None
     }
 }
+
+/// How each row is cached: one picture per row (`CacheType::Image`), as the bench runs. In the browser a diagnostic
+/// `?cache=operations|none|image` on the page address picks another, to compare what the GPU pays for.
+pub fn row_cache() -> drawnui::prelude::CacheType {
+    use drawnui::prelude::CacheType;
+    #[cfg(target_os = "emscripten")]
+    {
+        use std::ffi::{CStr, c_char};
+        unsafe extern "C" {
+            fn emscripten_run_script_string(script: *const c_char) -> *const c_char;
+        }
+        let script = c"new URLSearchParams(location.search).get('cache')||''";
+        // SAFETY: a NUL-terminated script; emscripten returns a NUL-terminated string it owns until the next call.
+        let value = unsafe { CStr::from_ptr(emscripten_run_script_string(script.as_ptr())) }.to_string_lossy().into_owned();
+        match value.as_str() {
+            "operations" => return CacheType::Operations,
+            "none" => return CacheType::None,
+            _ => {}
+        }
+    }
+    CacheType::Image
+}

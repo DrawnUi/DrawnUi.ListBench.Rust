@@ -622,7 +622,7 @@ fn row_cell() -> (Build<SkiaLayout>, RowHandles) {
             .children(SkiaLabel::new("").character_spacing(BODY_MEDIUM_SPACING).font_size(10).text_color(ON_PILL).assign(out))
     };
     let tags = SkiaRow::new().spacing(4).children((pill(&mut h.tag1), pill(&mut h.tag2)));
-    let cell = SkiaLayout::new().fill_x().padding((16, 4)).use_cache(CacheType::Image).children(
+    let cell = SkiaLayout::new().fill_x().padding((16, 4)).use_cache(probe::row_cache()).children(
         SkiaShape::new().corner_radius(14).background_color(SURFACE).fill_x().padding((12, 10)).children(
             SkiaGrid::new().column_spacing(12).column_definitions("Auto,*,Auto").row_definitions("Auto").fill_x().children((
                 SkiaShape::new()
