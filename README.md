@@ -95,7 +95,7 @@ adb logcat -s listbench
 - `debug.listbench`: `list,even`, `list,uneven`, `loadmore,even`, `loadmore,uneven`, or `off` for the menu.
 - `dev/run-all.sh [rounds] [list|loadmore]` runs all four checks and prints the result lines.
 
-## In the browser
+## Build for the browser
 
 The same app runs in a browser (WebAssembly, WebGL):
 
