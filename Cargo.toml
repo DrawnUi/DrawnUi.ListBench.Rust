@@ -13,7 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 # DrawnUI for Rust from crates.io; Skia comes prebuilt with it.
-drawnui = "=1.3.1"
+drawnui = "=1.4.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
