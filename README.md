@@ -5,8 +5,8 @@
 | App | Built with | Repo |
 |---|---|---|
 | DrawnUI for Rust | `drawnui` crate, Skia, Vulkan | this repo |
-| Flutter | Flutter 3.50 `ListView.builder` | [DrawnUi.ListBench.Flutter](https://github.com/taublast/DrawnUi.ListBench.Flutter) |
-| .NET MAUI | DrawnUI for .NET list and MAUI `CollectionView` in one app | [DrawnUi.ListBench](https://github.com/taublast/DrawnUi.ListBench) |
+| Flutter | Flutter 3.50 `ListView.builder` | [DrawnUi.ListBench.Flutter](https://github.com/DrawnUi/DrawnUi.ListBench.Flutter) |
+| .NET MAUI | DrawnUI for .NET list and MAUI `CollectionView` in one app | [DrawnUi.ListBench](https://github.com/DrawnUi/DrawnUi.ListBench) |
 
 All three use same data, same row design and size, same menu and header, same Roboto font (from the phone on Android, shipped with the page in the browser), and same measurements.
 
@@ -32,7 +32,7 @@ Blackview BV8800 (90 Hz screen), Android, Release builds, 3 runs each.
 | Rows on screen after reload | 10–11 ms | 16–19 ms |
 | Memory | 290 MB | 225 MB |
 
-All four lists side by side (with DrawnUI for .NET and CollectionView): [DrawnUi.ListBench](https://github.com/taublast/DrawnUi.ListBench).
+All four lists side by side (with DrawnUI for .NET and CollectionView): [DrawnUi.ListBench](https://github.com/DrawnUi/DrawnUi.ListBench).
 
 ## Results in the browser
 
