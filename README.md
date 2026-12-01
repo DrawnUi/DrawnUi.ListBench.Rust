@@ -8,7 +8,7 @@
 | Flutter | Flutter 3.50 `ListView.builder` | [DrawnUi.ListBench.Flutter](https://github.com/taublast/DrawnUi.ListBench.Flutter) |
 | .NET MAUI | DrawnUI for .NET list and MAUI `CollectionView` in one app | [DrawnUi.ListBench](https://github.com/taublast/DrawnUi.ListBench) |
 
-All three use same data, same row design and size, same menu and header, same Roboto font from the phone, and same measurements.
+All three use same data, same row design and size, same menu and header, same Roboto font (from the phone on Android, shipped with the page in the browser), and same measurements.
 
 ## Results: DrawnUI for Rust vs Flutter
 
@@ -34,10 +34,27 @@ Blackview BV8800 (90 Hz screen), Android, Release builds, 3 runs each.
 
 All four lists side by side (with DrawnUI for .NET and CollectionView): [DrawnUi.ListBench](https://github.com/taublast/DrawnUi.ListBench).
 
+## Results in the browser
+
+The web builds are live: [listbench.drawnui.net](https://listbench.drawnui.net) (DrawnUI for Rust), [listbenchfl.drawnui.net](https://listbenchfl.drawnui.net) (Flutter, WebAssembly) and [listbenchfljs.drawnui.net](https://listbenchfljs.drawnui.net) (Flutter, standard JavaScript build). Add `?bench=view&rows=uneven` to open a list directly.
+
+Chrome on the same BV8800, 3 runs each, DrawnUI for Rust 1.4.3:
+
+| | DrawnUI for Rust | Flutter, WebAssembly | Flutter, standard |
+|---|---|---|---|
+| App start, first visit with download<br><sub>median of 10, from a frame-by-frame recording of the page</sub> | 2.11 s | 2.58 s | 3.20 s |
+| App start, return visit | 1.18 s | 1.70 s | 1.32 s |
+| Download, compressed | 2.8 MB | 2.3 MB | 2.7 MB |
+| Rows of same height: late frames / slowest 1% | 8–12 / 18–20 ms | 11–12 / 26–35 ms | 10–16 / 24–27 ms |
+| Rows of different heights: late frames / slowest 1% | 6–15 / 17–22 ms | 13–15 / 22–27 ms | 9–24 / 20–29 ms |
+| Endless feed, same height: late frames / waiting at list end | 7–14 / 0.8 s | 26–31 / 2.0–2.3 s | 60–64 / 2.3 s |
+| Endless feed, different heights: late frames / waiting | 21–30 / 0 s | 31–59 / 0.3 s | 60–76 / 0.3–0.4 s |
+
+On a desktop PC all three draw every frame; app start there was 0.22 s, 0.35 s and 0.48 s.
 ## What the app does
 
 - **Data**: 10,000 contact cards from a seeded generator. It's a port of .NET's `Random(42)` and produces JSON byte for byte identical to the .NET bench (`cargo test --lib` checks it). Same four timed phases as the original: JSON, LINQ, Dates, Bind.
-- **Row**: avatar with initials, name, email, two tag pills, score pill, department and status dot. Rows of different heights add a bio of 1 to 4 lines. Each row is cached as one bitmap (`CacheType::Image`).
+- **Row**: avatar with initials, name, email, two tag pills, score pill, department and status dot. Rows of different heights add a bio of 1 to 4 lines. Each row is cached as one picture (`CacheType::Image`, a GPU texture). In the browser, `?cache=operations|none|image` picks another cache type to compare.
 - **Rows of same height**: `MeasuringStrategy::MeasureFirst`. **Rows of different heights**: `MeasureVisible`. Cells are recycled (`items(count, template, bind)`).
 - **List test**: 1 cold and 14 warm loads, then one scroll of 20,000 points at constant speed over 5 seconds, moved once per frame from code.
 - **Endless feed**: 50-row pages, next page asked 20 rows before the end, 800 ms of simulated network, 12 s of real flings sent by adb.
@@ -86,7 +103,7 @@ The same app runs in a browser (WebAssembly, WebGL):
 pwsh dev/web.ps1          # builds into dist\: the page, ListBenchRust.js / .wasm, Roboto, drawnui_host.js
 ```
 
-Serve `dist` over http and open `index.html`. Needs [emsdk](https://emscripten.org/docs/getting_started/downloads.html) and `rustup target add wasm32-unknown-emscripten`; Skia comes prebuilt. The page keeps out of the browser's history, so it can be embedded in an `<iframe>`. The browser has no threads here, so the data is prepared on the main thread.
+Serve `dist` over http and open `index.html`. Needs [emsdk](https://emscripten.org/docs/getting_started/downloads.html) and `rustup target add wasm32-unknown-emscripten`; Skia comes prebuilt. The page keeps out of the browser's history, so it can be embedded in an `<iframe>`. The browser has no threads here, so the data is prepared on the main thread. Checks run from the page address: `?bench=list|loadmore|view&rows=even|uneven`, results in the browser console.
 
 ## Links
 
