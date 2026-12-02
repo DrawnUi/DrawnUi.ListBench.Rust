@@ -84,6 +84,42 @@ pub fn memory() -> String {
     }
 }
 
+/// Time of a mark, in ns: CLOCK_MONOTONIC on Android (the clock of SurfaceFlinger's present times, which the host reads),
+/// the wall clock elsewhere (in the browser Date.now; the host maps it to the phone's monotonic clock).
+pub fn now_ns() -> i64 {
+    #[cfg(target_os = "android")]
+    {
+        #[repr(C)]
+        struct Timespec {
+            sec: i64,
+            nsec: i64,
+        }
+        unsafe extern "C" {
+            fn clock_gettime(clock: i32, ts: *mut Timespec) -> i32;
+        }
+        let mut ts = Timespec { sec: 0, nsec: 0 };
+        // SAFETY: a valid timespec; 1 = CLOCK_MONOTONIC.
+        unsafe { clock_gettime(1, &mut ts) };
+        ts.sec * 1_000_000_000 + ts.nsec
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i64)
+    }
+}
+
+/// A moment the host lines up with the presented frames (dev/measure.sh of DrawnUi.ListBench).
+pub fn mark(name: &str, t: i64, extra: &str) {
+    log(&format!("mark {name} t={t}{extra}"));
+}
+
+/// In-app diagnostics (frame clock, per-frame CPU time, memory): `diag` in the setting (`list,even,diag`) or `?diag=1`.
+/// Scored runs leave them off: the host times them from the frames the system presented.
+pub fn diag() -> bool {
+    static DIAG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DIAG.get_or_init(|| setting().is_some_and(|s| s.contains("diag")))
+}
+
 pub fn log(line: &str) {
     let line = format!("LISTBENCH {line}");
     #[cfg(target_os = "android")]
@@ -115,14 +151,14 @@ pub fn setting() -> Option<String> {
         let len = unsafe { __system_property_get(c"debug.listbench".as_ptr(), value.as_mut_ptr()) };
         (len > 0).then(|| unsafe { CStr::from_ptr(value.as_ptr()) }.to_string_lossy().into_owned())
     }
-    // in the browser: ?bench=list|loadmore|view&rows=even|uneven, as the Flutter twin's web page
+    // in the browser: ?bench=list|loadmore|view&rows=even|uneven[&diag=1], as the Flutter twin's web page
     #[cfg(target_os = "emscripten")]
     {
         use std::ffi::{CStr, c_char};
         unsafe extern "C" {
             fn emscripten_run_script_string(script: *const c_char) -> *const c_char;
         }
-        let script = c"(function(){var q=new URLSearchParams(location.search),b=q.get('bench');return b?b+','+(q.get('rows')||'even'):''})()";
+        let script = c"(function(){var q=new URLSearchParams(location.search),b=q.get('bench');return b?b+','+(q.get('rows')||'even')+(q.get('diag')?',diag':''):''})()";
         // SAFETY: a NUL-terminated script; emscripten returns a NUL-terminated string it owns until the next call.
         let value = unsafe { CStr::from_ptr(emscripten_run_script_string(script.as_ptr())) }.to_string_lossy().into_owned();
         (!value.is_empty()).then_some(value)

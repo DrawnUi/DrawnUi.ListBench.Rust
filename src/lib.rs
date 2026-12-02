@@ -101,6 +101,13 @@ pub struct App {
     clock: probe::Clock,
     pages: u32,
     page_busy: bool,
+    /// Start of the frame this tick runs in (ns, the marks' clock).
+    tick_ns: i64,
+    bind_ns: i64,
+    was_moving: bool,
+    was_at_end: bool,
+    /// The page's frame function runs: only while something needs it, so a resting page draws nothing (as Flutter's).
+    looping: bool,
 }
 
 impl App {
@@ -136,6 +143,11 @@ impl App {
             clock: probe::Clock::default(),
             pages: 0,
             page_busy: false,
+            tick_ns: 0,
+            bind_ns: 0,
+            was_moving: false,
+            was_at_end: false,
+            looping: false,
         }
     }
 
@@ -181,6 +193,7 @@ impl App {
         if self.loading || self.reveal.is_some() {
             return;
         }
+        self.wake(cx);
         self.loading = true;
         self.phases = "JSON … · LINQ … · Dates … · Bind …".into();
         self.total_text = "…".into();
@@ -213,6 +226,7 @@ impl App {
             self.items = r.items;
             cx.items_reset(self.list);
             self.bind_at = Some(sw);
+            self.bind_ns = probe::now_ns();
         } else {
             self.all = r.items;
             self.items = self.all.drain(..PAGE_SIZE).collect();
@@ -240,6 +254,7 @@ impl App {
     /// Everything the page does per frame: results arriving, the reveal, the hands-free protocol, the clocks.
     fn tick(&mut self, now_ms: f64, cx: &mut Cx) -> bool {
         let mut touched = false;
+        let previous_tick_ns = std::mem::replace(&mut self.tick_ns, probe::now_ns());
         // startup: process start to the end of the first frame (its start plus the CPU time it took, read on the next one)
         if !self.startup_logged {
             match self.first_frame_at {
@@ -267,7 +282,13 @@ impl App {
         {
             self.bind_at = None;
             self.last_rows_ms = at.elapsed().as_secs_f64() * 1000.0;
-            probe::log(&format!("rows kind=rust run={} ms={:.1} {}", self.runs, self.last_rows_ms, probe::memory()));
+            // the host takes the first frame presented from the one that drew the rows (the previous frame) on
+            let run = format!(" run={}", self.runs);
+            probe::mark("bind", self.bind_ns, &run);
+            probe::mark("rows", previous_tick_ns, &run);
+            if probe::diag() {
+                probe::log(&format!("rows kind=rust run={} ms={:.1} {}", self.runs, self.last_rows_ms, probe::memory()));
+            }
         }
         if let Some((start, total)) = self.reveal {
             let t = (now_ms - start) / 420.0;
@@ -298,6 +319,36 @@ impl App {
         !self.loading && self.reveal.is_none() && self.rx.is_none()
     }
 
+    /// Something the page does on every frame: a run on its way, the reveal, the rows mark, the scroll, the feed.
+    fn wants_frames(&self) -> bool {
+        !self.startup_logged
+            || !self.idle()
+            || self.bind_at.is_some()
+            || (self.screen == Screen::Bench && self.mode == Mode::LoadMore)
+            || matches!(self.step, Step::Scroll | Step::Watch)
+    }
+
+    /// Starts the page's frame function again when it rests.
+    fn wake(&mut self, cx: &mut Cx) {
+        if !std::mem::replace(&mut self.looping, true) {
+            cx.start_frame_loop(self.root, tick);
+        }
+    }
+
+    /// The frame function rests: the protocol's next step comes back at its time, with no frames in between.
+    fn rest(&mut self, now_ms: f64, cx: &mut Cx) {
+        self.looping = false;
+        if !self.autorun || self.screen != Screen::Bench {
+            return;
+        }
+        let at = match self.step {
+            Step::Runs if self.runs > 0 => self.idle_since + HUMAN_PAUSE_MS,
+            Step::Ready => self.step_at + if self.ready_logged { 4000.0 } else { 2000.0 },
+            _ => return,
+        };
+        cx.after(self.root, (at - now_ms).max(0.0) as f32, |app: &mut App, cx| app.wake(cx));
+    }
+
     fn autorun_step(&mut self, now_ms: f64, cx: &mut Cx) {
         match self.step {
             Step::Runs if self.mode == Mode::List => {
@@ -314,7 +365,10 @@ impl App {
                 // the feed: one run builds the data, then 3 s before the host's flings
                 if self.idle() && self.runs > 0 && now_ms - self.idle_since >= 3000.0 {
                     probe::log("scroll ready kind=rust");
-                    self.clock.start(BINDS.load(Ordering::Relaxed));
+                    probe::mark("watch-start", self.tick_ns, "");
+                    if probe::diag() {
+                        self.clock.start(BINDS.load(Ordering::Relaxed));
+                    }
                     self.step = Step::Watch;
                     self.step_at = now_ms;
                 }
@@ -326,31 +380,51 @@ impl App {
                     probe::log("scroll ready kind=rust");
                 }
                 if waited >= 4000.0 {
-                    self.clock.start(BINDS.load(Ordering::Relaxed));
+                    if probe::diag() {
+                        self.clock.start(BINDS.load(Ordering::Relaxed));
+                    }
+                    probe::mark("scroll-start", self.tick_ns, "");
                     self.step = Step::Scroll;
+                    self.step_at = now_ms;
                 }
             }
             Step::Scroll => {
-                let elapsed = self.clock.sample(cx);
-                let progress = (elapsed / SCROLL_MS).min(1.0);
+                if probe::diag() {
+                    self.clock.sample(cx);
+                }
+                let progress = ((now_ms - self.step_at) / SCROLL_MS).min(1.0);
                 cx.set_viewport_offset_y(self.scroll, -(progress * SCROLL_DISTANCE) as f32);
                 if progress >= 1.0 {
-                    let line = self.clock.summary(BINDS.load(Ordering::Relaxed), None);
+                    probe::mark("scroll-end", self.tick_ns, "");
+                    let line = if probe::diag() { self.clock.summary(BINDS.load(Ordering::Relaxed), None) } else { String::new() };
                     probe::log(&format!("scroll kind=rust {line} reload={:.1}", self.last_rows_ms));
                     probe::log("autorun done");
                     self.step = Step::Done;
                 }
             }
             Step::Watch => {
-                // the list sits at its end while the next page is on its way
+                // the list sits at its end (scrolled as far as it goes) while the next page is on its way
                 let at_end = self.page_busy
-                    && cx
-                        .find::<SkiaLayout>(self.list)
-                        .and_then(|l| l.visible_items())
-                        .is_some_and(|(_, last)| last + 1 >= self.items.len());
-                let elapsed = self.clock.sample_at_end(cx, at_end);
-                if elapsed >= WATCH_MS {
-                    let line = self.clock.summary(BINDS.load(Ordering::Relaxed), Some(()));
+                    && cx.find::<SkiaScroll>(self.scroll).zip(cx.base(self.scroll)).is_some_and(|(s, b)| {
+                        let scale = b.scale.max(0.1);
+                        s.viewport_offset_y() <= -(s.content_size().height - b.rect.height()).max(0.0) / scale + 1.0
+                    });
+                if probe::diag() {
+                    self.clock.sample_at_end(cx, at_end);
+                }
+                // the host scores frame gaps only while the list moves, and adds up the time it sits at its end
+                let moving = cx.find::<SkiaScroll>(self.scroll).is_some_and(|s| s.is_user_panning() || s.is_animating());
+                if moving != self.was_moving {
+                    probe::mark(if moving { "move-on" } else { "move-off" }, self.tick_ns, "");
+                    self.was_moving = moving;
+                }
+                if at_end != self.was_at_end {
+                    probe::mark(if at_end { "end-on" } else { "end-off" }, self.tick_ns, "");
+                    self.was_at_end = at_end;
+                }
+                if now_ms - self.step_at >= WATCH_MS {
+                    probe::mark("watch-end", self.tick_ns, "");
+                    let line = if probe::diag() { self.clock.summary(BINDS.load(Ordering::Relaxed), Some(())) } else { String::new() };
                     probe::log(&format!("loadmore kind=rust {line} rows={} pages={}", self.items.len(), self.pages));
                     probe::log("autorun done");
                     self.step = Step::Done;
@@ -379,12 +453,16 @@ impl App {
     }
 }
 
-/// The page's frame function: runs once per drawn frame for the whole session, as the platform frame callback the
-/// bench uses (Choreographer).
+/// The page's frame function: runs once per drawn frame while the page has work (`App::wants_frames`), as the
+/// platform frame callback the bench uses (Choreographer); a resting page asks for no frames.
 fn tick(_control: ControlId, time_ms: f64, state: &mut dyn Any, cx: &mut Cx) -> FrameTick {
     let app = state.downcast_mut::<App>().expect("app state");
     let touched = app.tick(time_ms, cx);
-    FrameTick { keep: true, state_touched: touched }
+    let keep = app.wants_frames();
+    if !keep {
+        app.rest(time_ms, cx);
+    }
+    FrameTick { keep, state_touched: touched }
 }
 
 // Material icons as BenchFlutter draws them (glyphs of Flutter's MaterialIcons-Regular font, 512 units).
@@ -766,7 +844,7 @@ pub fn run() {
                 if app.screen == Screen::Bench {
                     app.load_items(cx);
                 }
-                cx.start_frame_loop(app.root, tick);
+                app.wake(cx);
             }
         })
         // Android Back on a check opened from the menu returns to the menu (as BenchFlutter's page pop)
