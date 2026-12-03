@@ -95,6 +95,8 @@ pub struct App {
     last_rows_ms: f64,
     step: Step,
     step_at: f64,
+    /// Points the constant-speed scroll has moved so far.
+    scrolled: f64,
     ready_logged: bool,
     first_frame_at: Option<f64>,
     startup_logged: bool,
@@ -137,6 +139,7 @@ impl App {
             last_rows_ms: 0.0,
             step: Step::Runs,
             step_at: 0.0,
+            scrolled: 0.0,
             ready_logged: false,
             first_frame_at: None,
             startup_logged: false,
@@ -386,6 +389,7 @@ impl App {
                     probe::mark("scroll-start", self.tick_ns, "");
                     self.step = Step::Scroll;
                     self.step_at = now_ms;
+                    self.scrolled = 0.0;
                 }
             }
             Step::Scroll => {
@@ -393,7 +397,10 @@ impl App {
                     self.clock.sample(cx);
                 }
                 let progress = ((now_ms - self.step_at) / SCROLL_MS).min(1.0);
-                cx.set_viewport_offset_y(self.scroll, -(progress * SCROLL_DISTANCE) as f32);
+                // by steps, as the other lists move: ScrollBy counts as scrolling, as a finger does
+                let to = progress * SCROLL_DISTANCE;
+                cx.scroll_by(self.scroll, 0.0, (to - self.scrolled) as f32);
+                self.scrolled = to;
                 if progress >= 1.0 {
                     probe::mark("scroll-end", self.tick_ns, "");
                     let line = if probe::diag() { self.clock.summary(BINDS.load(Ordering::Relaxed), None) } else { String::new() };

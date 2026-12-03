@@ -25,16 +25,16 @@ Blackview BV8800 (90 Hz screen), Android, Release builds. Median of 5 runs (rang
 | Rows of different heights: waiting at list end | 0 s | 0.18 s |
 | **Rows of same height, scroll at constant speed** | | |
 | Frames drawn (450 = every refresh)<br><sub>smoothness: a new picture on every screen refresh, 90 times a second</sub> | every frame | every frame |
-| Late frames per scroll | 2 (1–3) | 5 (2–5) |
+| Late frames per scroll | 2 (1–2) | 5 (2–5) |
 | Slowest 1% of frames<br><sub>worst hitches: 11 ms looks smooth, 100 ms is a freeze you see</sub> | 11 ms | 22 ms |
 | Rows on screen after reload<br><sub>from new data to the first frame the display shows with rows</sub> | 37 ms | 50 ms |
-| Memory (PSS) | 101 MB | 104 MB |
+| Memory (PSS) | 105 MB | 104 MB |
 | **Rows of different heights, scroll at constant speed** | | |
 | Frames drawn | every frame | every frame |
-| Late frames per scroll | 1 (1–2) | 4 (1–5) |
+| Late frames per scroll | 2 (1–2) | 4 (1–5) |
 | Slowest 1% of frames | 11 ms | 11 ms |
 | Rows on screen after reload | 39 ms | 49 ms |
-| Memory (PSS) | 167 MB | 104 MB |
+| Memory (PSS) | 171 MB | 104 MB |
 
 All four lists side by side (with DrawnUI for .NET and CollectionView): [DrawnUi.ListBench](https://github.com/DrawnUi/DrawnUi.ListBench).
 
