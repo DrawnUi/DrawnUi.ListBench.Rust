@@ -263,8 +263,12 @@ impl App {
             match self.first_frame_at {
                 None => {
                     self.first_frame_at = probe::since_start_ms();
+                    // no process clock (the browser has no /proc): nothing to log, and no file reads on every frame
+                    if self.first_frame_at.is_none() {
+                        self.startup_logged = true;
+                    }
                     // for the on-screen check: SurfaceFlinger's frame times are on this clock
-                    if let Some(start) = probe::start_monotonic_ms() {
+                    else if let Some(start) = probe::start_monotonic_ms() {
                         probe::log(&format!("startMono kind=rust ms={start:.0}"));
                     }
                 }
