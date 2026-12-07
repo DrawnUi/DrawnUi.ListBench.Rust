@@ -41,6 +41,9 @@ const WARM_RUNS: u32 = 14;
 const HUMAN_PAUSE_MS: f64 = 1_200.0;
 const PAGE_SIZE: usize = 50;
 const ROWS_AHEAD: usize = 20;
+/// Flutter's ListView builds rows this far (logical px) past the viewport and asks for the next page while building
+/// them (its default cache extent): the scroll asks the same distance earlier, so every twin asks at one point.
+const BUILD_AHEAD: f32 = 250.0;
 const NETWORK_WAIT_MS: f32 = 800.0;
 const WATCH_MS: f64 = 12_000.0;
 
@@ -78,6 +81,8 @@ pub struct App {
     autorun: bool,
     root: Handle<SkiaLayout>,
     scroll: Handle<SkiaScroll>,
+    /// The feed's load-more distance is set from the rows measured (LoadMorePage.cs SetDistanceFromRows).
+    distance_set: bool,
     list: Handle<SkiaLayout>,
     items: Vec<Item>,
     all: Vec<Item>,
@@ -122,6 +127,7 @@ impl App {
             autorun,
             root: Handle::default(),
             scroll: Handle::default(),
+            distance_set: false,
             list: Handle::default(),
             items: Vec::new(),
             all: Vec::new(),
@@ -234,6 +240,7 @@ impl App {
             self.all = r.items;
             self.items = self.all.drain(..PAGE_SIZE).collect();
             cx.items_reset(self.list);
+            self.distance_set = false;
         }
         let bind = sw.elapsed().as_millis();
         let total = r.total + bind;
@@ -309,12 +316,18 @@ impl App {
             }
             touched = true;
         }
-        // the next page is asked for 20 rows before the end of what is on screen (CollectionView
-        // RemainingItemsThreshold); not from bind: MeasureVisible binds rows ahead to measure them
-        if self.mode == Mode::LoadMore
-            && cx.find::<SkiaLayout>(self.list).and_then(|l| l.visible_items()).is_some_and(|(_, last)| last + ROWS_AHEAD >= self.items.len())
-        {
-            self.load_page(cx);
+        // the scroll asks for the next page 20 rows (at the height of the rows measured so far) plus Flutter's
+        // build-ahead before the end, as LoadMorePage.cs sets LoadMoreOffset once the first page is measured
+        if self.mode == Mode::LoadMore && !self.distance_set && !self.items.is_empty() {
+            let height = cx.find::<SkiaScroll>(self.scroll).zip(cx.base(self.scroll)).map(|(s, b)| s.content_size().height / b.scale.max(0.1));
+            if let Some(height) = height.filter(|h| *h > 0.0) {
+                let distance = ROWS_AHEAD as f32 * height / self.items.len() as f32 + BUILD_AHEAD;
+                if let Some(mut s) = cx.get_mut(self.scroll) {
+                    s.set_load_more_offset(distance);
+                }
+                self.distance_set = true;
+                probe::log(&format!("loadmore distance={distance:.0}pt"));
+            }
         }
         if self.autorun {
             self.autorun_step(now_ms, cx);
@@ -601,7 +614,16 @@ fn bench(app: &mut App) -> Build<SkiaLayout> {
             )
             .row(0),
             stats_header().row(1),
-            SkiaScroll::new().fill().assign(&mut app.scroll).row(2).content(
+            SkiaScroll::new()
+                .fill()
+                .assign(&mut app.scroll)
+                .on_load_more(|_me, app: &mut App, cx| {
+                    if app.mode == Mode::LoadMore {
+                        app.load_page(cx);
+                    }
+                })
+                .row(2)
+                .content(
                 SkiaStack::new()
                     .spacing(0)
                     .recycling_template(RecyclingTemplate::Enabled)
