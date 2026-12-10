@@ -726,13 +726,13 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 [[package]]
 name = "dpi"
 version = "0.1.1"
-source = "git+https://github.com/DrawnUi/winit?rev=fd3685990f74fb3e8917ee56f3a33690b9471d16#fd3685990f74fb3e8917ee56f3a33690b9471d16"
+source = "git+https://github.com/DrawnUi/winit?rev=9e6a4054669eda1b2e44fac6d98c968a1ed71ed7#9e6a4054669eda1b2e44fac6d98c968a1ed71ed7"
 
 [[package]]
 name = "drawnui"
-version = "1.5.0"
+version = "1.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b3f8048554ae8ebca44f032d99e1a561f4caf18c87077d57caecf55dbd25dca2"
+checksum = "222d050cc0e1ab61dde74cd5fbe0c6f4a7d5f8d53cd1b3827baf9ae4ef1344f8"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -3074,7 +3074,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/DrawnUi/winit?rev=fd3685990f74fb3e8917ee56f3a33690b9471d16#fd3685990f74fb3e8917ee56f3a33690b9471d16"
+source = "git+https://github.com/DrawnUi/winit?rev=9e6a4054669eda1b2e44fac6d98c968a1ed71ed7#9e6a4054669eda1b2e44fac6d98c968a1ed71ed7"
 dependencies = [
  "ahash",
  "android-activity",
